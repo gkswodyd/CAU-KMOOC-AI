@@ -16,7 +16,8 @@
 html, body { margin: 0; height: 100%; }
 body {
   font-family: "Noto Sans KR", system-ui, sans-serif;
-  background: radial-gradient(circle at 20% 0%, var(--bg2), var(--bg) 70%);
+  background: radial-gradient(circle at 20% 0%, var(--bg2), var(--bg) 70%) fixed;
+  background-color: var(--bg);
   color: var(--ink);
   overflow-x: hidden;
 }
@@ -166,7 +167,7 @@ button { font: inherit; cursor: pointer; }
 .grade { font-size: 72px; font-weight: 900; background: linear-gradient(135deg, var(--brand), var(--brand2)); -webkit-background-clip: text; background-clip: text; color: transparent; line-height: 1; }
 .result h2 { margin: 8px 0 4px; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 18px 0; }
-.stats div { background: #f6f7fd; border-radius: 12px; padding: 12px 6px; display: flex; flex-direction: column; gap: 4px; }
+.stats div { background: #f6f7fd; border-radius: 12px; padding: 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .stats b { font-size: 22px; }
 .stats span { font-size: 12px; color: var(--muted); }
 .result h4 { text-align: left; margin: 10px 0 6px; }
@@ -174,6 +175,89 @@ button { font: inherit; cursor: pointer; }
 .weakest { text-align: left; background: #fff6cc; border-radius: 12px; padding: 12px 14px; line-height: 1.6; }
 .cta { margin-top: 16px; padding: 18px; border-radius: 16px; background: linear-gradient(135deg, #eef1ff, #f6efff); }
 .cta p { margin: 0 0 12px; }
+
+
+/* intro: 닉네임 · 도전장 · 기록 */
+.nick { display: flex; flex-direction: column; gap: 6px; text-align: left; margin-top: 18px; font-weight: 700; font-size: 14px; }
+.nick small { color: var(--muted); font-weight: 400; }
+.nick input, .select { border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; background: #fff; color: var(--ink); }
+.select { padding: 7px 8px; font-size: 13px; max-width: 170px; }
+.rival-banner { width: 100%; max-width: 720px; background: linear-gradient(135deg, #ff7a59, #ff4d8d); color: #fff; font-weight: 900; text-align: center; padding: 12px 16px; border-radius: 14px; margin-bottom: 14px; animation: pulse 1.6s infinite; }
+@keyframes pulse { 50% { transform: scale(1.02); } }
+.records { margin-top: 16px; }
+.records h3 { margin: 0 0 8px; }
+.records h4, .result h4 { text-align: left; margin: 16px 0 8px; }
+h4 small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.mastery { display: grid; gap: 6px; }
+.m-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr auto auto; gap: 8px; align-items: center; font-size: 13px; text-align: left; }
+.m-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-bar { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.m-fill { height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand2)); border-radius: 999px; transition: width .6s; }
+.m-fill.full { background: linear-gradient(90deg, var(--good), #7ee8b8); }
+.m-num { font-weight: 700; color: var(--muted); min-width: 28px; text-align: right; }
+.new { background: var(--bad); color: #fff; font-size: 10px; font-weight: 900; padding: 1px 6px; border-radius: 999px; }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.badge-item { display: flex; flex-direction: column; align-items: center; gap: 2px; background: #f6f7fd; border-radius: 12px; padding: 8px 4px; opacity: .45; filter: grayscale(1); }
+.badge-item.on { opacity: 1; filter: none; background: #fff6cc; }
+.badge-item.fresh { animation: pop2 .6s ease-out; box-shadow: 0 0 0 3px var(--accent); }
+@keyframes pop2 { 0% { transform: scale(.5); } 70% { transform: scale(1.15); } }
+.b-icon { font-size: 26px; }
+.b-name { font-size: 12px; font-weight: 700; text-align: center; }
+.badge-item small { font-size: 11px; color: var(--muted); text-align: center; }
+.rank-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; text-align: left; }
+.rank-list li { display: grid; grid-template-columns: 36px 1fr auto auto; gap: 10px; align-items: center; background: #f6f7fd; border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+.rank-list li.me { background: #eef1ff; outline: 2px solid var(--brand); font-weight: 700; }
+.r-no { text-align: center; font-weight: 900; }
+.r-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-grade { color: var(--brand2); font-weight: 900; }
+
+/* lecture: 건너뛰기 · 포인트 · 목차 */
+.btn.warn { border-color: #ffd0d6; color: #c0303f; }
+.timeline-segs div { cursor: pointer; }
+.points { width: 100%; max-width: 900px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; }
+.point-now { align-self: start; background: #fff; border-radius: 14px; padding: 14px 16px; border-left: 6px solid var(--accent); }
+.point-now b { display: block; margin: 8px 0 4px; }
+.point-now p { margin: 0; line-height: 1.6; color: var(--ink); }
+.chapters { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.chapters button { width: 100%; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; border: 0; border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,.1); color: #dfe4ff; }
+.chapters button:hover { background: rgba(255,255,255,.18); }
+.c-no { grid-column: 1; grid-row: 1 / span 2; width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,.18); display: grid; place-items: center; font-size: 12px; font-weight: 900; }
+.c-title { grid-column: 2; grid-row: 1; font-weight: 700; font-size: 14px; }
+.c-state { grid-column: 3; grid-row: 1 / span 2; font-size: 12px; opacity: .8; white-space: nowrap; }
+.c-point { grid-column: 2; grid-row: 2; font-size: 12px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chapters li.current button { background: #fff; color: var(--ink); }
+.chapters li.current .c-no { background: var(--brand); color: #fff; }
+.chapters li.done .c-no { background: var(--good); color: #fff; }
+.chapters li.skipped button { opacity: .55; }
+
+/* boss: 점수 · 콤보 */
+.boss-score { width: 100%; max-width: 720px; display: flex; justify-content: space-between; align-items: center; color: #fff; font-size: 18px; }
+.boss-score b { font-size: 26px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.combo { background: linear-gradient(135deg, #ff7a59, #ff4d8d); padding: 6px 14px; border-radius: 999px; font-weight: 900; animation: pop2 .4s; }
+.float { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); font-size: 32px; font-weight: 900; color: var(--accent); text-shadow: 0 4px 20px rgba(0,0,0,.5); z-index: 25; pointer-events: none; animation: rise 1s ease-out forwards; }
+@keyframes rise { from { opacity: 0; transform: translate(-50%, 20px); } 20% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -40px); } }
+.tag.skipped { background: #eceef5; color: #4a5070; }
+
+/* result: 점수 · 기록 */
+.score-box { margin: 14px 0 6px; }
+.score-num { font-size: 56px; font-weight: 900; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.score-num span { font-size: 22px; margin-left: 4px; color: var(--muted); }
+.record-msg { margin-top: 8px; font-weight: 700; color: var(--muted); }
+.record-msg.best { color: #d14b00; font-size: 18px; animation: pop2 .6s; }
+.breakdown { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.breakdown b { color: var(--ink); }
+.rival-result { margin: 10px 0; padding: 12px 14px; border-radius: 12px; font-weight: 700; }
+.rival-result.win { background: #e3fbf2; color: #0b7a52; }
+.rival-result.lose { background: #ffe9ec; color: #b4233a; }
+.new-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; background: linear-gradient(135deg, #fff6cc, #ffe9b0); border-radius: 14px; padding: 14px; margin-top: 12px; }
+.new-badges > b { width: 100%; }
+.new-badges .badge-item { width: 110px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+#history-chart { width: 100%; height: auto; border-radius: 12px; }
+
+@media (max-width: 720px) {
+  .points, .grid2 { grid-template-columns: 1fr; }
+}
 
 @media (max-width: 560px) {
   .card { padding: 20px 16px; }

@@ -8,3 +8,8 @@ compatibility_flags = ["nodejs_compat"]
 ALLOWED_ORIGINS = "http://localhost:8000,https://gkswodyd.github.io"
 
 # API 키는 여기 적지 말고: npx wrangler secret put ANTHROPIC_API_KEY
+
+# 전체 랭킹 저장소: npx wrangler kv namespace create RANK 실행 후 나온 id를 넣으세요
+# [[kv_namespaces]]
+# binding = "RANK"
+# id = "여기에_id"

@@ -1,10 +1,10 @@
-// AI 튜터: CONFIG.aiEndpoint(Claude 프록시)가 있으면 실시간 답변, 없으면 강좌 데이터 기반 내장 답변
+// AI 튜터: CONFIG.apiBase(Claude 프록시)가 있으면 실시간 답변, 없으면 강좌 데이터 기반 내장 답변
 
 export async function askTutor(question, segment, history = []) {
-  const { aiEndpoint } = window.CONFIG;
-  if (aiEndpoint) {
+  const { apiBase } = window.CONFIG;
+  if (apiBase) {
     try {
-      const res = await fetch(aiEndpoint, {
+      const res = await fetch(`${apiBase}/ask`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

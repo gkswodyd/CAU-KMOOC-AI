@@ -3,21 +3,26 @@
 //   실제 강의 자막·교수님 강조 포인트로 교체하면 게임 전체(강의, 보스전, AI 튜터)에 그대로 반영됩니다.
 
 window.CONFIG = {
-  // AI 튜터 프록시 주소 (worker/ 참고). 비워두면 내장 해설로 답변합니다.
-  aiEndpoint: "",
+  // worker/ 를 배포한 주소 (예: "https://kmooc-ai-tutor.xxx.workers.dev")
+  // 비워두면 AI 튜터는 내장 해설로 답하고, 랭킹은 내 기기 기록만 보여줍니다.
+  apiBase: "",
   // 실제 강의 영상(mp4)을 쓰려면 경로를 넣으세요. 비워두면 슬라이드+음성 강의로 진행합니다.
   videoSrc: "",
   // 수강신청 페이지 (실제 강좌 URL로 교체)
-  courseUrl: "https://www.kmooc.kr/",
+  courseUrl: "https://www.kmooc.kr/view/course/detail/20002",
   hintCards: 3,
 };
 
 window.COURSE = {
   title: "멀티모달 인공지능의 이해와 학습",
   school: "중앙대학교 K-MOOC",
+  // 구간 필드
+  //   point: 재생 버튼 아래 '지금 포인트'에 보이는 한 줄 요약
+  //   audio: (선택) 사람 목소리 녹음 파일 경로. 예: "audio/s1.mp3" — 있으면 TTS 대신 재생 (duration을 파일 길이에 맞추기)
   segments: [
     {
       id: "s1",
+      point: "모달리티 = 정보의 형태(글·사진·소리). 2개 이상 함께 다루면 멀티모달",
       title: "멀티모달이란 무엇인가",
       duration: 24,
       visual: "👁️ 👂 📝",
@@ -30,6 +35,7 @@ window.COURSE = {
     },
     {
       id: "s2",
+      point: "데이터 구조가 서로 다른 '이질성' → 공통 표현 공간이 필요",
       title: "왜 어려울까? 이질성 문제",
       duration: 26,
       visual: "🧩 ≠ 🎵 ≠ 🔤",
@@ -42,6 +48,7 @@ window.COURSE = {
     },
     {
       id: "s3",
+      point: "임베딩: 의미가 비슷하면 벡터 공간에서 가깝게 모인다",
       title: "표현 학습과 임베딩 공간",
       duration: 26,
       visual: "📍🐶 · 📍'강아지'",
@@ -54,6 +61,7 @@ window.COURSE = {
     },
     {
       id: "s4",
+      point: "초기 융합(먼저 섞기) vs 후기 융합(결과 합치기) vs 크로스 어텐션",
       title: "융합 전략: 언제 합칠까?",
       duration: 28,
       visual: "🔀 Early · Late · Cross",
@@ -66,6 +74,7 @@ window.COURSE = {
     },
     {
       id: "s5",
+      point: "맞는 쌍은 가깝게, 틀린 쌍은 멀게 → 제로샷 분류",
       title: "CLIP과 대조 학습",
       duration: 28,
       visual: "🖼️ ⇄ 💬",
@@ -78,6 +87,7 @@ window.COURSE = {
     },
     {
       id: "s6",
+      point: "VQA · 이미지 캡셔닝 · 텍스트→이미지 · 멀티모달 LLM",
       title: "응용: 세상을 보는 AI",
       duration: 24,
       visual: "🤖💬🖼️🎨",

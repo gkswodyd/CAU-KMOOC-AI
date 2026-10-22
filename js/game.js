@@ -1,9 +1,12 @@
 import { FocusTracker } from "./focus.js";
 import { askTutor } from "./ai.js";
+import { Narrator, koreanVoices } from "./voice.js";
+import * as Rec from "./records.js";
 
 const $ = (id) => document.getElementById(id);
 const C = window.COURSE;
 const CFG = window.CONFIG;
+C.quiz.forEach((q, i) => (q.id = i));
 
 // 강의 구간별 시작 시각 계산
 let acc = 0;
@@ -18,54 +21,147 @@ const TOTAL = acc;
 const DROWSY_SEC = 1.2; // 눈 감김 지속 시간 → 졸음
 const AWAY_SEC = 2.0; // 시선 이탈 지속 시간 → 이탈
 const RECOVER_SEC = 0.6; // 다시 집중으로 인정되는 시간
+const SKIPPED = -1; // focusLog: 건너뛴 초
+
+const params = new URLSearchParams(location.search);
+const rival = params.get("vs") && params.get("s")
+  ? { name: params.get("vs").slice(0, 12), score: Math.max(0, Math.min(9999, parseInt(params.get("s"), 10) || 0)) }
+  : null;
 
 const G = {
   t: 0,
   playing: false,
-  paused: false, // 튜터/다시보기로 인한 일시정지
+  paused: false,
   speed: 1,
-  voice: "speechSynthesis" in window,
   hp: 100,
   segIndex: -1,
-  focusLog: new Array(Math.ceil(TOTAL)).fill(null),
+  focusLog: new Array(Math.ceil(TOTAL)).fill(null), // null=미기록, -1=건너뜀, 0~100=집중도
   events: [], // { t, type: 'drowsy' | 'away', seg }
   hintsLeft: CFG.hintCards,
   hintsUsed: 0,
   chat: [],
-  // 카메라 모드 상태
   badKind: null,
   badSince: 0,
   goodSince: 0,
   episode: null,
-  // 카메라 없는 모드: 졸음 몬스터 기습
   nextAmbush: 15 + Math.random() * 10,
   ambush: null,
   boss: null,
 };
 
 const tracker = new FocusTracker();
+const narrator = new Narrator();
 const video = CFG.videoSrc ? $("lecture-video") : null;
+const data = Rec.getData();
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const num = (n) => Math.round(n).toLocaleString("ko-KR");
 const segAt = (t) => SEGS.find((s) => t < s.end) || SEGS[SEGS.length - 1];
+const segById = (id) => SEGS.find((s) => s.id === id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
 
 function show(id) {
-  document.querySelectorAll(".screen").forEach((el) => el.classList.toggle("active", el.id === id));
+  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
   window.scrollTo(0, 0);
 }
 
 let toastTimer;
 function toast(msg, ms = 2000) {
-  const el = $("toast");
-  el.textContent = msg;
-  el.hidden = false;
+  const t = $("toast");
+  t.textContent = msg;
+  t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.hidden = true), ms);
+  toastTimer = setTimeout(() => (t.hidden = true), ms);
 }
 
 // ───────────────── 인트로 ─────────────────
 $("course-title").textContent = C.title;
 $("hint-max").textContent = CFG.hintCards;
+$("nickname").value = data.nickname || "";
+$("nickname").oninput = (e) => {
+  data.nickname = e.target.value.trim().slice(0, 12);
+  Rec.saveData(data);
+};
+
+if (rival) {
+  const b = $("rival-banner");
+  b.hidden = false;
+  b.textContent = `⚔️ ${rival.name}님이 도전장을 보냈어요! ${num(rival.score)}점을 넘어 보세요`;
+}
+
+function renderMastery(box, sumEl, newly = new Set()) {
+  const m = Rec.mastery(data, SEGS, C.quiz);
+  box.innerHTML = "";
+  let done = 0, total = 0;
+  m.forEach(({ seg, done: d, total: t }) => {
+    done += d;
+    total += t;
+    const row = el("div", "m-row");
+    row.append(el("span", "m-name", `${seg.index + 1}. ${seg.title}`));
+    const bar = el("div", "m-bar");
+    const fill = el("div", "m-fill");
+    fill.style.width = `${(d / t) * 100}%`;
+    if (d === t) fill.classList.add("full");
+    bar.append(fill);
+    row.append(bar, el("span", "m-num", d === t ? "✔" : `${d}/${t}`));
+    if (newly.has(seg.id)) row.append(el("span", "new", "UP"));
+    box.append(row);
+  });
+  sumEl.textContent = `${Math.round((done / total) * 100)}%`;
+  return done === total;
+}
+
+function renderBadges(box, sumEl, fresh = []) {
+  box.innerHTML = "";
+  Rec.BADGES.forEach((b) => {
+    const d = el("div", `badge-item ${data.badges[b.id] ? "on" : ""} ${fresh.includes(b.id) ? "fresh" : ""}`);
+    d.title = `${b.name} — ${b.desc}`;
+    d.append(el("span", "b-icon", data.badges[b.id] ? b.icon : "🔒"), el("span", "b-name", b.name));
+    box.append(d);
+  });
+  sumEl.textContent = `${Object.keys(data.badges).length} / ${Rec.BADGES.length}`;
+}
+
+function renderIntroRecords() {
+  if (!data.history.length) return;
+  $("my-records").hidden = false;
+  const best = Math.max(...data.history.map((h) => h.score));
+  const st = $("rec-stats");
+  st.innerHTML = "";
+  [
+    [`${num(best)}`, "최고 점수"],
+    [`${data.history.length}회`, "플레이"],
+    [`🔥 ${Rec.streak(data.days)}일`, "연속 학습"],
+    [`${data.history[data.history.length - 1].grade}`, "최근 등급"],
+  ].forEach(([v, k]) => {
+    const d = el("div");
+    d.append(el("b", null, v), el("span", null, k));
+    st.append(d);
+  });
+  renderMastery($("rec-mastery"), $("mastery-sum"));
+  renderBadges($("rec-badges"), $("badge-sum"));
+}
+renderIntroRecords();
+
+function renderRankList(box, list, me) {
+  box.innerHTML = "";
+  list.forEach((r, i) => {
+    const li = el("li", me && r.name === me.name && r.score === me.score ? "me" : "");
+    li.append(el("span", "r-no", ["🥇", "🥈", "🥉"][i] || `${i + 1}`), el("span", "r-name", r.name), el("span", "r-grade", r.grade || ""), el("b", "r-score", num(r.score)));
+    box.append(li);
+  });
+}
+
+Rec.fetchRanking().then((r) => {
+  if (!r?.top?.length) return;
+  $("intro-rank").hidden = false;
+  renderRankList($("intro-rank-list"), r.top.slice(0, 5));
+});
 
 $("btn-cam").onclick = async () => {
   const btn = $("btn-cam");
@@ -93,26 +189,77 @@ function buildTimeline() {
   const wrap = $("timeline-segs");
   wrap.innerHTML = "";
   SEGS.forEach((s) => {
-    const d = document.createElement("div");
+    const d = el("div", s.emphasis ? "star" : "");
     d.style.flex = s.duration;
     d.title = s.title;
-    if (s.emphasis) d.classList.add("star");
+    d.onclick = () => jumpTo(s.start);
     wrap.appendChild(d);
   });
+}
+
+function buildChapters() {
+  const ol = $("chapters");
+  ol.innerHTML = "";
+  SEGS.forEach((s) => {
+    const li = el("li");
+    const btn = el("button");
+    btn.append(el("span", "c-no", `${s.index + 1}`), el("span", "c-title", `${s.emphasis ? "⭐ " : ""}${s.title}`), el("span", "c-point", s.point), el("span", "c-state"));
+    btn.onclick = () => jumpTo(s.start);
+    li.append(btn);
+    ol.append(li);
+  });
+}
+
+function updateChapters() {
+  const cur = segAt(G.t);
+  [...$("chapters").children].forEach((li, i) => {
+    const s = SEGS[i];
+    const w = watchedFrac(s);
+    const skipped = G.focusLog.slice(Math.floor(s.start), Math.ceil(s.end)).some((v) => v === SKIPPED);
+    li.className = i === cur.index ? "current" : w >= 0.9 ? "done" : skipped && s.end <= G.t ? "skipped" : "";
+    li.querySelector(".c-state").textContent = i === cur.index ? "▶ 시청 중" : w >= 0.9 ? "✔" : skipped && s.end <= G.t ? "⏭ 건너뜀" : `${fmt(s.start)}`;
+  });
+}
+
+function setupVoices() {
+  const sel = $("voice-select");
+  const fill = () => {
+    const vs = koreanVoices();
+    if (vs.length < 2 || video) return;
+    sel.innerHTML = "";
+    vs.forEach((v) => sel.append(new Option(v.name.replace(/^Microsoft |\s*-\s*Korean.*$/g, ""), v.name)));
+    sel.value = narrator.voiceName || vs[0].name;
+    sel.hidden = false;
+  };
+  fill();
+  if ("speechSynthesis" in window) speechSynthesis.addEventListener("voiceschanged", fill);
+  sel.onchange = () => {
+    narrator.voiceName = sel.value;
+    restartNarration();
+  };
 }
 
 function startLecture() {
   show("screen-lecture");
   buildTimeline();
+  buildChapters();
+  setupVoices();
   $("hint-left").textContent = G.hintsLeft;
   if (video) {
     video.src = CFG.videoSrc;
     video.hidden = false;
     $("slide-visual").hidden = true;
     $("btn-voice").hidden = true;
+    narrator.enabled = false;
     video.play();
   }
-  if (!G.voice) $("btn-voice").hidden = true;
+  if (params.get("demo")) {
+    G.speed = 8;
+    narrator.enabled = false;
+    $("btn-speed").textContent = "8x";
+    $("btn-voice").textContent = "🔇 음성";
+  }
+  narrator.rate = G.speed;
   G.playing = true;
   last = performance.now();
   requestAnimationFrame(loop);
@@ -123,11 +270,12 @@ function renderSegment(seg) {
   $("slide-title").textContent = seg.title;
   $("slide-visual").textContent = seg.visual;
   $("slide-star").hidden = !seg.emphasis;
+  $("point-title").textContent = `${seg.index + 1}. ${seg.title}`;
+  $("point-text").textContent = seg.point;
   const ul = $("slide-bullets");
   ul.innerHTML = "";
   seg.bullets.forEach((b) => {
-    const li = document.createElement("li");
-    li.textContent = b;
+    const li = el("li", null, b);
     li.hidden = true;
     ul.appendChild(li);
   });
@@ -139,51 +287,79 @@ function renderSegment(seg) {
     f.style.animation = "";
     setTimeout(() => (f.hidden = true), 2600);
   }
-  speak(seg, 0);
+  if (!G.paused) narrator.play(seg, (G.t - seg.start) / seg.duration);
+  updateChapters();
 }
 
 function updateSegmentProgress(seg) {
   const frac = (G.t - seg.start) / seg.duration;
   [...$("slide-bullets").children].forEach((li, i) => {
-    const visible = frac >= i / seg.bullets.length - 0.02;
-    if (visible && li.hidden) {
+    if (frac >= i / seg.bullets.length - 0.02 && li.hidden) {
       li.hidden = false;
       li.classList.add("on");
     }
   });
-  // 자막: 진행률에 맞춰 문장 단위로 표시
   const sentences = seg.narration.split(/(?<=[.?!])\s+/);
   const idx = Math.min(sentences.length - 1, Math.floor(frac * sentences.length));
   $("subtitle").textContent = sentences[idx];
 }
 
-function speak(seg, frac) {
-  if (!G.voice || video) return;
-  speechSynthesis.cancel();
-  const text = seg.narration.slice(Math.floor(frac * seg.narration.length));
-  if (!text.trim()) return;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "ko-KR";
-  u.rate = Math.min(2, 1.05 * G.speed);
-  const ko = speechSynthesis.getVoices().find((v) => v.lang.startsWith("ko"));
-  if (ko) u.voice = ko;
-  speechSynthesis.speak(u);
+function restartNarration() {
+  if (G.paused || !G.playing) return;
+  const seg = segAt(G.t);
+  narrator.play(seg, (G.t - seg.start) / seg.duration);
 }
 
 function setPaused(p) {
   G.paused = p;
   if (video) p ? video.pause() : video.play();
-  if (p) {
-    if (G.voice) speechSynthesis.cancel();
-  } else {
-    const seg = segAt(G.t);
-    speak(seg, (G.t - seg.start) / seg.duration);
+  if (p) narrator.stop();
+  else {
+    restartNarration();
     last = performance.now();
   }
   $("btn-play").textContent = p ? "▶ 재생" : "⏸ 일시정지";
 }
 
+// 구간 이동 (앞으로 가면 그 사이는 '건너뜀'으로 기록)
+function jumpTo(target) {
+  if (!G.playing) return;
+  target = Math.max(0, Math.min(TOTAL, target));
+  for (let i = Math.floor(G.t) + 1; i < Math.floor(target); i++) if (G.focusLog[i] == null) G.focusLog[i] = SKIPPED;
+  G.t = target;
+  if (video) video.currentTime = target;
+  if (G.ambush) {
+    G.ambush = null;
+    hideMonster(false);
+  }
+  G.nextAmbush = target + 10 + Math.random() * 10;
+  if (target >= TOTAL) return endLecture();
+  G.segIndex = -1;
+  const seg = segAt(G.t);
+  G.segIndex = seg.index;
+  renderSegment(seg);
+  updateSegmentProgress(seg);
+  $("timeline-head").style.left = `${(G.t / TOTAL) * 100}%`;
+}
+
 $("btn-play").onclick = () => setPaused(!G.paused);
+$("btn-next").onclick = () => jumpTo(segAt(G.t).end);
+$("btn-skip").onclick = () => {
+  if (confirm("남은 강의를 건너뛰고 보스전으로 갈까요?\n건너뛴 구간 문제도 출제되고, 집중 점수는 본 만큼만 계산돼요.")) jumpTo(TOTAL);
+};
+$("btn-speed").onclick = () => {
+  G.speed = G.speed === 1 ? 1.5 : G.speed === 1.5 ? 2 : 1;
+  $("btn-speed").textContent = `${G.speed}x`;
+  narrator.rate = G.speed;
+  if (video) video.playbackRate = G.speed;
+  restartNarration();
+};
+$("btn-voice").onclick = () => {
+  narrator.enabled = !narrator.enabled;
+  $("btn-voice").textContent = narrator.enabled ? "🔊 음성" : "🔇 음성";
+  if (!narrator.enabled) narrator.stop();
+  else restartNarration();
+};
 
 // 탭이 숨겨지면 rAF가 멈추므로 여기서 이탈을 기록하고 강의를 멈춘다
 document.addEventListener("visibilitychange", () => {
@@ -201,26 +377,9 @@ document.addEventListener("visibilitychange", () => {
     if (tracker.mode === "fallback") toast("👀 딴짓 감지! 몬스터가 집중력 15를 가져갔어요");
   }
 });
-$("btn-speed").onclick = () => {
-  G.speed = G.speed === 1 ? 1.5 : G.speed === 1.5 ? 2 : 1;
-  $("btn-speed").textContent = `${G.speed}x`;
-  if (video) video.playbackRate = G.speed;
-  if (!G.paused) {
-    const seg = segAt(G.t);
-    speak(seg, (G.t - seg.start) / seg.duration);
-  }
-};
-$("btn-voice").onclick = () => {
-  G.voice = !G.voice;
-  $("btn-voice").textContent = G.voice ? "🔊 음성" : "🔇 음성";
-  if (!G.voice) speechSynthesis.cancel();
-  else if (!G.paused) {
-    const seg = segAt(G.t);
-    speak(seg, (G.t - seg.start) / seg.duration);
-  }
-};
 
 let last = 0;
+let lastChapterUpdate = 0;
 function loop(now) {
   if (!G.playing) return;
   const dt = Math.min(0.25, (now - last) / 1000);
@@ -237,21 +396,26 @@ function loop(now) {
     updateFocus(dt, seg);
     $("time-label").textContent = `${fmt(G.t)} / ${fmt(TOTAL)}`;
     $("timeline-head").style.left = `${(G.t / TOTAL) * 100}%`;
+    if (now - lastChapterUpdate > 1000) {
+      lastChapterUpdate = now;
+      updateChapters();
+    }
     if (G.t >= TOTAL || (video && video.ended)) return endLecture();
   }
   requestAnimationFrame(loop);
 }
 
 // ───────────────── 집중도 판정 ─────────────────
-function updateFocus(dt, seg) {
-  let focused = true;
-  if (tracker.mode === "camera") focused = updateCameraFocus(dt, seg);
-  else focused = updateFallbackFocus(dt, seg);
+function logFocus(sec, val) {
+  if (sec < 0 || sec >= G.focusLog.length) return;
+  const cur = G.focusLog[sec];
+  G.focusLog[sec] = cur == null || cur === SKIPPED ? val : Math.min(cur, val);
+}
 
+function updateFocus(dt, seg) {
+  const focused = tracker.mode === "camera" ? updateCameraFocus(dt, seg) : updateFallbackFocus(dt, seg);
   if (focused) G.hp = Math.min(100, G.hp + 1.5 * dt);
-  const sec = Math.min(G.focusLog.length - 1, Math.floor(G.t));
-  const val = G.episode ? 15 : focused ? 100 : 60;
-  G.focusLog[sec] = G.focusLog[sec] == null ? val : Math.min(G.focusLog[sec], val);
+  logFocus(Math.floor(G.t), G.episode ? 15 : focused ? 100 : 60);
   renderHud();
 }
 
@@ -289,7 +453,6 @@ function updateCameraFocus(dt, seg) {
 }
 
 function updateFallbackFocus(dt, seg) {
-  // 탭 전환/창 이탈
   if (tracker.state.away) {
     if (!G.episode) {
       G.episode = "away";
@@ -309,8 +472,7 @@ function updateFallbackFocus(dt, seg) {
   }
   if (G.ambush && performance.now() > G.ambush.until) {
     recordEvent("drowsy", G.ambush.seg);
-    // 놓친 기습 구간 전체를 저집중으로 기록
-    for (let i = Math.floor(G.ambush.startT); i <= Math.min(G.focusLog.length - 1, Math.floor(G.t)); i++) G.focusLog[i] = 15;
+    for (let i = Math.floor(G.ambush.startT); i <= Math.floor(G.t); i++) logFocus(i, 15);
     G.hp = Math.max(0, G.hp - 15);
     G.ambush = null;
     hideMonster(false);
@@ -322,9 +484,7 @@ function updateFallbackFocus(dt, seg) {
 
 function recordEvent(type, seg) {
   G.events.push({ t: G.t, type, seg: seg.id });
-  const mark = document.createElement("span");
-  mark.className = "drowsy-mark";
-  mark.textContent = type === "drowsy" ? "💤" : "👀";
+  const mark = el("span", "drowsy-mark", type === "drowsy" ? "💤" : "👀");
   mark.style.left = `${(G.t / TOTAL) * 100}%`;
   document.querySelector(".timeline").appendChild(mark);
 }
@@ -367,14 +527,19 @@ function renderHud() {
   const bad = G.episode || G.ambush || G.badKind;
   const pill = $("focus-status");
   pill.className = `pill ${bad ? "warn" : "ok"}`;
-  pill.textContent = bad
-    ? G.badKind === "away" || G.episode === "away" ? "👀 시선 이탈" : "😴 졸음 감지"
-    : "😀 집중 중";
+  pill.textContent = bad ? (G.badKind === "away" || G.episode === "away" ? "👀 시선 이탈" : "😴 졸음 감지") : "😀 집중 중";
+}
+
+function watchedFrac(seg) {
+  const slice = G.focusLog.slice(Math.floor(seg.start), Math.ceil(seg.end));
+  return slice.filter((v) => v != null && v !== SKIPPED).length / slice.length;
 }
 
 function endLecture() {
+  if (!G.playing) return;
   G.playing = false;
-  if (G.voice) speechSynthesis.cancel();
+  narrator.stop();
+  if (video) video.pause();
   hideMonster(false);
   closeTutor();
   toast("🔔 강의 끝! 망각 대마왕이 나타났다!", 1800);
@@ -391,8 +556,7 @@ function openTutor(seg) {
   if (tutorResume) setPaused(true);
   $("tutor-seg").textContent = seg.title;
   $("tutor").hidden = false;
-  if (!$("tutor-log").children.length)
-    addMsg("ai", `궁금한 걸 물어보세요! 질문 1번에 힌트 카드 1장을 써요. (남은 카드 ${G.hintsLeft}장)`);
+  if (!$("tutor-log").children.length) addMsg("ai", `궁금한 걸 물어보세요! 질문 1번에 힌트 카드 1장을 써요. (남은 카드 ${G.hintsLeft}장)`);
   $("tutor-input").focus();
 }
 function closeTutor() {
@@ -401,9 +565,7 @@ function closeTutor() {
   tutorResume = false;
 }
 function addMsg(who, text) {
-  const d = document.createElement("div");
-  d.className = `msg ${who}`;
-  d.textContent = text;
+  const d = el("div", `msg ${who}`, text);
   $("tutor-log").appendChild(d);
   d.scrollIntoView({ block: "end" });
   return d;
@@ -435,20 +597,26 @@ $("tutor-form").onsubmit = (e) => {
 document.querySelectorAll(".quick button").forEach((b) => (b.onclick = () => ask(b.dataset.q)));
 
 // ───────────────── 보스전 ─────────────────
+const BASE_PTS = { drowsy: 150, skipped: 100, star: 100, review: 100, normal: 100 };
+const COMBO_PTS = 20;
+
 function buildQuestions() {
   const drowsySegs = new Set(G.events.map((e) => e.seg));
+  const skippedSegs = SEGS.filter((s) => watchedFrac(s) < 0.5).map((s) => s.id);
   const picked = [];
   const add = (q, tag) => {
-    if (!picked.some((p) => p.q === q)) picked.push({ ...q, tag });
+    if (!picked.some((p) => p.id === q.id)) picked.push({ ...q, tag });
   };
-  // 1) 졸았던 구간 문제 (구간당 최대 2개, 강조 문제 우선)
-  drowsySegs.forEach((id) => {
-    C.quiz.filter((q) => q.seg === id).sort((a, b) => b.star - a.star).slice(0, 2).forEach((q) => add(q, "drowsy"));
-  });
-  // 2) 교수님 강조 문제
-  C.quiz.filter((q) => q.star).forEach((q) => add(q, "star"));
-  // 3) 최소 6문제까지 채우기
-  C.quiz.forEach((q) => picked.length < 6 && add(q, "normal"));
+  // 아직 못 맞혀 본 문제 → 강조 문제 순으로 우선
+  const prio = (a, b) => !!data.mastered[a.id] - !!data.mastered[b.id] || b.star - a.star;
+  // 1) 졸았던 구간 (구간당 최대 2개)
+  drowsySegs.forEach((id) => C.quiz.filter((q) => q.seg === id).sort(prio).slice(0, 2).forEach((q) => add(q, "drowsy")));
+  // 2) 건너뛴 구간 (구간당 1개)
+  skippedSegs.forEach((id) => C.quiz.filter((q) => q.seg === id).sort(prio).slice(0, 1).forEach((q) => add(q, "skipped")));
+  // 3) 교수님 강조 문제
+  C.quiz.filter((q) => q.star).sort(prio).forEach((q) => add(q, "star"));
+  // 4) 아직 못 맞혀 본 문제로 최소 6문제까지
+  [...C.quiz].sort(prio).forEach((q) => picked.length < 6 && add(q, data.mastered[q.id] ? "normal" : "review"));
   const order = (q) => SEGS.findIndex((s) => s.id === q.seg);
   const list = picked.slice(0, 8).sort((a, b) => order(a) - order(b));
   const weight = (q) => (q.tag === "drowsy" ? 1.5 : 1);
@@ -459,7 +627,18 @@ function buildQuestions() {
 function startBoss() {
   tracker.stop();
   show("screen-boss");
-  G.boss = { qs: buildQuestions(), i: 0, bossHp: 100, playerHp: Math.max(40, Math.round(G.hp)), correct: 0, wrong: [] };
+  G.boss = {
+    qs: buildQuestions(),
+    i: 0,
+    bossHp: 100,
+    playerHp: Math.max(40, Math.round(G.hp)),
+    correct: 0,
+    wrong: [],
+    points: 0,
+    combo: 0,
+    maxCombo: 0,
+    newlyMastered: new Set(),
+  };
   renderBossBars();
   nextQuestion();
 }
@@ -470,26 +649,35 @@ function renderBossBars() {
   $("player-bar").style.width = `${Math.max(0, b.playerHp)}%`;
   $("player-bar").classList.toggle("low", b.playerHp < 40);
   $("player-hp").textContent = Math.max(0, Math.round(b.playerHp));
+  $("boss-points").textContent = num(b.points);
+  const c = $("combo");
+  c.hidden = b.combo < 2;
+  c.textContent = `🔥 ${b.combo} COMBO`;
 }
+
+const TAGS = {
+  drowsy: ["drowsy", "💤 내가 졸았던 구간 (데미지 x1.5)"],
+  skipped: ["skipped", "⏭ 건너뛴 구간"],
+  star: ["star", "⭐ 교수님 강조"],
+  review: ["", "🆕 아직 못 맞혀 본 문제"],
+  normal: ["", "📘 복습"],
+};
 
 let qTimer;
 function nextQuestion() {
   const b = G.boss;
   if (b.i >= b.qs.length || b.playerHp <= 0 || b.bossHp <= 0.5) return endBoss();
   const q = b.qs[b.i];
-  const seg = SEGS.find((s) => s.id === q.seg);
-  $("quiz-progress").textContent = `문제 ${b.i + 1} / ${b.qs.length} · ${seg.title}`;
-  const tag = $("quiz-tag");
-  tag.className = `tag ${q.tag === "drowsy" ? "drowsy" : q.tag === "star" ? "star" : ""}`;
-  tag.textContent =
-    q.tag === "drowsy" ? `💤 내가 졸았던 구간 (데미지 x1.5)` : q.tag === "star" ? "⭐ 교수님 강조" : "📘 복습";
+  $("quiz-progress").textContent = `문제 ${b.i + 1} / ${b.qs.length} · ${segById(q.seg).title}`;
+  const [cls, label] = TAGS[q.tag];
+  $("quiz-tag").className = `tag ${cls}`;
+  $("quiz-tag").textContent = label;
   $("quiz-q").textContent = q.q;
   $("quiz-feedback").hidden = true;
   const box = $("quiz-options");
   box.innerHTML = "";
   q.options.forEach((opt, i) => {
-    const btn = document.createElement("button");
-    btn.textContent = `${"ABCD"[i]}. ${opt}`;
+    const btn = el("button", null, `${"ABCD"[i]}. ${opt}`);
     btn.onclick = () => answer(i);
     box.appendChild(btn);
   });
@@ -503,13 +691,22 @@ function nextQuestion() {
   }, 100);
 }
 
+function floatText(text) {
+  const f = $("float");
+  f.textContent = text;
+  f.hidden = false;
+  f.style.animation = "none";
+  void f.offsetWidth;
+  f.style.animation = "";
+  setTimeout(() => (f.hidden = true), 1000);
+}
+
 function answer(i) {
   clearInterval(qTimer);
   const b = G.boss;
   const q = b.qs[b.i];
-  const seg = SEGS.find((s) => s.id === q.seg);
-  const btns = [...$("quiz-options").children];
-  btns.forEach((btn, k) => {
+  const seg = segById(q.seg);
+  [...$("quiz-options").children].forEach((btn, k) => {
     btn.disabled = true;
     if (k === q.answer) btn.classList.add("correct");
     else if (k === i) btn.classList.add("wrong");
@@ -518,35 +715,40 @@ function answer(i) {
   const fb = $("quiz-feedback");
   fb.hidden = false;
   fb.innerHTML = "";
-  const head = document.createElement("b");
+  const head = el("b");
   if (ok) {
     b.correct++;
+    b.combo++;
+    b.maxCombo = Math.max(b.maxCombo, b.combo);
+    const pts = BASE_PTS[q.tag] + (b.combo - 1) * COMBO_PTS;
+    b.points += pts;
+    q.correct = true;
     b.bossHp -= q.dmg;
+    if (!data.mastered[q.id]) {
+      data.mastered[q.id] = true;
+      b.newlyMastered.add(q.seg);
+    }
     head.textContent = q.tag === "drowsy" ? "💥 크리티컬 히트! 졸았던 구간을 극복했어요!" : "⚔️ 명중!";
+    floatText(`+${pts}${b.combo >= 2 ? ` · ${b.combo} COMBO` : ""}`);
     shake("boss-avatar");
   } else {
+    b.combo = 0;
     b.playerHp -= q.tag === "drowsy" ? 20 : 15;
     b.wrong.push(q.seg);
-    head.textContent = i === -1 ? "⏰ 시간 초과! 반격당했어요" : "🛡️ 반격당했어요!";
+    head.textContent = i === -1 ? "⏰ 시간 초과! 반격당했어요" : "🛡️ 반격당했어요! 콤보가 끊겼어요";
   }
-  fb.append(head, document.createElement("br"), q.explain);
-  const row = document.createElement("div");
-  row.className = "row";
+  fb.append(head, el("br"), q.explain);
+  const row = el("div", "row");
   if (!ok) {
-    const re = document.createElement("button");
-    re.className = "btn small";
-    re.textContent = "📺 그 구간 다시 보기";
+    const re = el("button", "btn small", "📺 그 구간 다시 보기");
     re.onclick = () => openReplay(seg);
-    const ai = document.createElement("button");
-    ai.className = "btn small";
-    ai.textContent = `🤖 AI에게 물어보기 (${G.hintsLeft})`;
+    const ai = el("button", "btn small", `🤖 AI에게 물어보기 (${G.hintsLeft})`);
     ai.onclick = () => openTutor(seg);
     row.append(re, ai);
   }
-  const next = document.createElement("button");
-  next.className = "btn small primary";
-  next.textContent = "다음 ▶";
+  const next = el("button", "btn small primary", "다음 ▶");
   next.onclick = () => {
+    next.disabled = true;
     closeTutor();
     b.i++;
     nextQuestion();
@@ -557,49 +759,61 @@ function answer(i) {
 }
 
 function shake(id) {
-  const el = $(id);
-  el.classList.remove("shake");
-  void el.offsetWidth;
-  el.classList.add("shake");
+  const e = $(id);
+  e.classList.remove("shake");
+  void e.offsetWidth;
+  e.classList.add("shake");
 }
 
 function openReplay(seg) {
   $("replay-title").textContent = `${seg.title} (${fmt(seg.start)}~${fmt(seg.end)})`;
   const ul = $("replay-bullets");
   ul.innerHTML = "";
-  seg.bullets.forEach((b) => {
-    const li = document.createElement("li");
-    li.textContent = b;
-    ul.appendChild(li);
-  });
+  seg.bullets.forEach((b) => ul.appendChild(el("li", null, b)));
   $("replay-text").textContent = seg.narration;
   $("replay").hidden = false;
-  speak(seg, 0);
+  narrator.rate = 1;
+  narrator.play(seg, 0);
 }
 $("replay-close").onclick = () => {
   $("replay").hidden = true;
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  narrator.stop();
 };
 
 function endBoss() {
   clearInterval(qTimer);
   const b = G.boss;
-  const won = b.bossHp <= 0.5;
-  toast(won ? "🏆 망각 대마왕 격파!" : b.playerHp <= 0 ? "💀 쓰러졌어요… 하지만 결과를 확인해 봐요" : "보스전 종료!", 1800);
+  if (b.ended) return;
+  b.ended = true;
+  b.won = b.bossHp <= 0.5;
+  toast(b.won ? "🏆 망각 대마왕 격파!" : b.playerHp <= 0 ? "💀 쓰러졌어요… 하지만 결과를 확인해 봐요" : "보스전 종료!", 1800);
   setTimeout(showResult, 1200);
 }
 
 // ───────────────── 결과 ─────────────────
 function computeResult() {
-  const log = G.focusLog.map((v) => (v == null ? 100 : v));
-  const avgFocus = Math.round(log.reduce((s, v) => s + v, 0) / log.length);
   const b = G.boss;
+  // 강의가 정상 진행됐는데 프레임 사이에 비어 있는 초(null)는 시청한 것으로 본다
+  const log = G.focusLog.map((v) => (v == null ? 100 : v));
+  const watched = log.filter((v) => v !== SKIPPED);
+  const watchedFracAll = watched.length / log.length;
+  const avgFocus = watched.length ? Math.round(watched.reduce((s, v) => s + v, 0) / watched.length) : 0;
+
+  const focusPts = Math.round(avgFocus * 5 * watchedFracAll);
+  const bossPts = b.won ? 200 : 0;
+  const hpPts = Math.round(Math.max(0, b.playerHp) * 2);
+  const score = focusPts + b.points + bossPts + hpPts;
+  const maxQuiz = b.qs.reduce((s, q, k) => s + BASE_PTS[q.tag] + k * COMBO_PTS, 0);
+  const ratio = score / (500 + maxQuiz + 200 + 200);
+  const grade = ratio >= 0.85 ? "S" : ratio >= 0.7 ? "A" : ratio >= 0.55 ? "B" : "C";
   const accRate = b.qs.length ? b.correct / b.qs.length : 0;
-  const score = avgFocus * 0.4 + accRate * 100 * 0.6;
-  const grade = score >= 90 ? "S" : score >= 75 ? "A" : score >= 60 ? "B" : "C";
+
   const n = G.events.length;
   let title, desc;
-  if (n === 0 && accRate >= 0.9) {
+  if (watchedFracAll < 0.5) {
+    title = "번개 스킵러";
+    desc = "강의를 많이 건너뛰었어요. 끝까지 보면 집중 점수 최대 500점을 더 받을 수 있어요!";
+  } else if (n === 0 && accRate >= 0.9) {
     title = "불면의 멀티모달 마스터";
     desc = "한 번도 졸지 않고 보스까지 완벽 격파! 이미 수강생의 자질이 충분해요.";
   } else if (accRate >= 0.8) {
@@ -607,7 +821,7 @@ function computeResult() {
     desc = "졸음 몬스터가 와도 핵심은 놓치지 않았어요. 전체 강좌에서 실력을 완성해 보세요!";
   } else if (n >= 3) {
     title = "꾸벅꾸벅 임베딩 탐험가";
-    desc = "졸음 몬스터와 자주 마주쳤어요. 짧은 영상으로 나눠진 K-MOOC 강좌로 내 속도에 맞춰 배워 보세요.";
+    desc = "졸음 몬스터와 자주 마주쳤어요. 짧은 영상으로 나뉜 K-MOOC 강좌로 내 속도에 맞춰 배워 보세요.";
   } else if (accRate < 0.5) {
     title = "망각 대마왕의 단골손님";
     desc = "아직 개념이 헷갈려요. 걱정 마세요, 강좌에서 처음부터 차근차근 알려줘요!";
@@ -615,38 +829,144 @@ function computeResult() {
     title = "떠오르는 멀티모달 루키";
     desc = "기본기는 잡혔어요! 전체 강좌로 CLIP부터 멀티모달 LLM까지 레벨업해 보세요.";
   }
-  // 집중도가 가장 낮았던 구간
+
   const segAvg = SEGS.map((s) => {
-    const slice = log.slice(Math.floor(s.start), Math.ceil(s.end));
-    return { seg: s, avg: slice.reduce((a, v) => a + v, 0) / slice.length, events: G.events.filter((e) => e.seg === s.id).length };
+    const slice = log.slice(Math.floor(s.start), Math.ceil(s.end)).filter((v) => v !== SKIPPED);
+    return { seg: s, avg: slice.length ? slice.reduce((a, v) => a + v, 0) / slice.length : 101, events: G.events.filter((e) => e.seg === s.id).length };
   });
-  const weakest = [...segAvg].sort((a, b) => a.avg - b.avg || b.events - a.events)[0];
-  return { log, avgFocus, accRate, grade, title, desc, weakest };
+  const weakest = [...segAvg].sort((a, c) => a.avg - c.avg || c.events - a.events)[0];
+  const drowsyQs = b.qs.filter((q) => q.tag === "drowsy");
+  return {
+    log, avgFocus, accRate, grade, title, desc, weakest, score, watchedFrac: watchedFracAll,
+    breakdown: [["집중", focusPts], ["퀴즈·콤보", b.points], ["보스 격파", bossPts], ["남은 HP", hpPts]],
+    drowsyQs: drowsyQs.length, drowsyCorrect: drowsyQs.filter((q) => q.correct).length,
+  };
 }
 
-function showResult() {
+function saveRecords(R) {
+  const b = G.boss;
+  const prevBest = data.history.length ? Math.max(...data.history.map((h) => h.score)) : null;
+  data.history.push({ date: Rec.today(), score: R.score, grade: R.grade, focus: R.avgFocus, acc: Math.round(R.accRate * 100) });
+  data.history = data.history.slice(-30);
+  if (!data.days.includes(Rec.today())) data.days.push(Rec.today());
+  data.days = data.days.slice(-60);
+  const st = Rec.streak(data.days);
+  const masteryAll = Rec.mastery(data, SEGS, C.quiz).every((m) => m.done === m.total);
+  const earned = Rec.checkBadges({
+    play: { ...R, events: G.events.length, won: b.won, correct: b.correct, questions: b.qs.length, maxCombo: b.maxCombo, hints: G.hintsUsed },
+    streak: st,
+    masteryAll,
+    rival,
+  });
+  const fresh = earned.filter((id) => !data.badges[id]);
+  fresh.forEach((id) => (data.badges[id] = Rec.today()));
+  Rec.saveData(data);
+  return { prevBest, streak: st, fresh };
+}
+
+function countUp(node, to, ms = 1200) {
+  const start = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - start) / ms);
+    node.textContent = num(to * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+async function showResult() {
   show("screen-result");
   const R = computeResult();
+  const S = saveRecords(R);
   G.result = R;
+  const b = G.boss;
+
   $("result-grade").textContent = R.grade;
   $("result-title").textContent = `「${R.title}」`;
   $("result-desc").textContent = R.desc;
-  $("st-focus").textContent = `${R.avgFocus}%`;
+  countUp($("result-score"), R.score);
+  const msg = $("record-msg");
+  if (S.prevBest == null) msg.textContent = "🐣 첫 기록 달성! 다시 도전해서 기록을 깨 보세요";
+  else if (R.score > S.prevBest) {
+    msg.textContent = `🎉 신기록! 이전 최고 ${num(S.prevBest)}점보다 +${num(R.score - S.prevBest)}점`;
+    msg.classList.add("best");
+  } else msg.textContent = `최고 기록 ${num(S.prevBest)}점까지 ${num(S.prevBest - R.score)}점 남았어요`;
+  const bd = $("score-breakdown");
+  bd.innerHTML = "";
+  R.breakdown.forEach(([k, v]) => {
+    const s = el("span");
+    s.append(`${k} `, el("b", null, num(v)));
+    bd.append(s);
+  });
+
+  if (rival) {
+    const rv = $("rival-result");
+    rv.hidden = false;
+    const win = R.score > rival.score;
+    rv.className = `rival-result ${win ? "win" : "lose"}`;
+    rv.textContent = win
+      ? `🏆 ${rival.name}님(${num(rival.score)}점)을 ${num(R.score - rival.score)}점 차로 이겼어요! 도전장을 돌려주세요`
+      : `😤 ${rival.name}님(${num(rival.score)}점)까지 ${num(rival.score - R.score)}점! 다시 도전해 볼까요?`;
+  }
+
+  $("st-focus").textContent = R.watchedFrac < 0.98 ? `${R.avgFocus}%*` : `${R.avgFocus}%`;
   $("st-drowsy").textContent = `${G.events.length}회`;
   $("st-acc").textContent = `${Math.round(R.accRate * 100)}%`;
-  $("st-hint").textContent = `${G.hintsUsed}회`;
+  $("st-combo").textContent = `${b.maxCombo}`;
+
   const w = R.weakest;
-  $("weakest").innerHTML = "";
-  const head = document.createElement("b");
-  if (w.avg >= 99 && !G.events.length) {
-    head.textContent = "🎯 모든 구간에서 집중력 유지! ";
-    $("weakest").append(head, "전체 강좌에서는 이 개념들을 실습으로 직접 다뤄 봐요.");
+  const wk = $("weakest");
+  wk.innerHTML = "";
+  if (w.avg > 99 && !G.events.length) {
+    wk.append(el("b", null, "🎯 본 구간 모두 집중력 유지! "), "전체 강좌에서는 이 개념들을 실습으로 직접 다뤄 봐요.");
   } else {
-    head.textContent = `📉 집중이 가장 떨어진 구간: '${w.seg.title}' (${fmt(w.seg.start)}~${fmt(w.seg.end)})`;
-    $("weakest").append(head, document.createElement("br"), `핵심 요약 → ${w.seg.easy}`);
+    wk.append(el("b", null, `📉 집중이 가장 떨어진 구간: '${w.seg.title}' (${fmt(w.seg.start)}~${fmt(w.seg.end)})`), el("br"), `핵심 요약 → ${w.seg.point}`);
   }
-  $("btn-course").href = CFG.courseUrl;
+  if (R.watchedFrac < 0.98) wk.append(el("br"), el("small", null, `* 건너뛴 ${Math.round((1 - R.watchedFrac) * 100)}% 구간은 집중도에서 제외, 집중 점수는 시청한 비율만큼 계산됐어요.`));
   drawChart($("chart"), R.log);
+
+  if (S.fresh.length) {
+    const nb = $("new-badges");
+    nb.hidden = false;
+    nb.innerHTML = "";
+    nb.append(el("b", null, "🎖️ 새 배지 획득!"));
+    S.fresh.forEach((id) => {
+      const bd = Rec.BADGES.find((x) => x.id === id);
+      const d = el("div", "badge-item on fresh");
+      d.append(el("span", "b-icon", bd.icon), el("span", "b-name", bd.name), el("small", null, bd.desc));
+      nb.append(d);
+    });
+  }
+
+  renderMastery($("res-mastery"), $("res-mastery-sum"), b.newlyMastered);
+  $("res-streak").textContent = `🔥 ${S.streak}일 연속 · ${data.history.length}회째`;
+  drawHistory($("history-chart"), data.history.slice(-10));
+
+  $("btn-course").href = CFG.courseUrl;
+
+  // 랭킹: 서버가 있으면 전체 랭킹, 없으면 내 기기의 기록
+  const me = { name: data.nickname || "나", score: R.score, grade: R.grade };
+  const list = $("rank-list");
+  if (CFG.apiBase && data.nickname) {
+    $("rank-title").textContent = "🏆 전체 랭킹 (등록 중…)";
+    const res = await Rec.submitScore(me);
+    if (res?.top) {
+      $("rank-title").textContent = `🏆 전체 랭킹 · 이번 기록 ${res.rank ? `${res.rank}위` : "100위 밖"} (누적 참여 ${num(res.total)}회)`;
+      renderRankList(list, res.top.slice(0, 10), me);
+      return;
+    }
+    // 등록이 거절돼도(1분 내 재등록 등) 전체 랭킹은 보여준다
+    const board = await Rec.fetchRanking();
+    if (board?.top?.length) {
+      $("rank-title").textContent = "🏆 전체 랭킹 (이번 기록은 1분 뒤 다시 도전하면 등록돼요)";
+      renderRankList(list, board.top.slice(0, 10));
+      return;
+    }
+  }
+  $("rank-title").textContent = CFG.apiBase && !data.nickname ? "🏆 내 기록 TOP 5 (닉네임을 입력하면 전체 랭킹에 등록돼요)" : "🏆 내 기록 TOP 5";
+  const mine = data.history.map((h) => ({ name: `${h.date} · ${data.nickname || "나"}`, score: h.score, grade: h.grade }));
+  const top = mine.sort((a, c) => c.score - a.score).slice(0, 5);
+  renderRankList(list, top, top.find((t) => t.score === R.score));
 }
 
 function drawChart(cv, log, opts = {}) {
@@ -659,7 +979,6 @@ function drawChart(cv, log, opts = {}) {
   ctx.fillStyle = opts.bg || "#f6f7fd";
   ctx.fillRect(0, 0, W, H);
   ctx.font = "12px 'Noto Sans KR', sans-serif";
-  // 구간 배경
   SEGS.forEach((s, i) => {
     if (s.emphasis) {
       ctx.fillStyle = "rgba(255,216,77,.22)";
@@ -673,28 +992,72 @@ function drawChart(cv, log, opts = {}) {
     ctx.fillStyle = "#6b7394";
     ctx.fillText(`${i + 1}${s.emphasis ? "⭐" : ""}`, x(s.start) + 4, H - 8);
   });
+  // 건너뛴 구간 회색 처리
+  ctx.fillStyle = "rgba(107,115,148,.18)";
+  log.forEach((v, i) => v === SKIPPED && ctx.fillRect(x(i), pad.t, x(i + 1) - x(i) + 0.5, H - pad.t - pad.b));
   ctx.fillStyle = "#6b7394";
   ctx.fillText("100", 4, y(100) + 4);
   ctx.fillText("0", 18, y(0) + 4);
-  // 집중도 선
+  // 시청한 구간만 선으로 (건너뛴 곳은 끊김)
+  const runs = [];
+  let cur = null;
+  log.forEach((v, i) => {
+    if (v === SKIPPED) cur = null;
+    else {
+      if (!cur) runs.push((cur = []));
+      cur.push([i, v]);
+    }
+  });
   const grad = ctx.createLinearGradient(0, pad.t, 0, H - pad.b);
   grad.addColorStop(0, "rgba(43,75,216,.35)");
   grad.addColorStop(1, "rgba(43,75,216,0)");
-  ctx.beginPath();
-  log.forEach((v, i) => (i ? ctx.lineTo(x(i + 0.5), y(v)) : ctx.moveTo(x(0.5), y(v))));
-  ctx.lineTo(x(log.length - 0.5), y(0));
-  ctx.lineTo(x(0.5), y(0));
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.beginPath();
-  log.forEach((v, i) => (i ? ctx.lineTo(x(i + 0.5), y(v)) : ctx.moveTo(x(0.5), y(v))));
-  ctx.strokeStyle = "#2b4bd8";
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  ctx.lineWidth = 1;
-  // 졸음/이탈 표시
+  runs.forEach((run) => {
+    ctx.beginPath();
+    run.forEach(([i, v], k) => (k ? ctx.lineTo(x(i + 0.5), y(v)) : ctx.moveTo(x(i + 0.5), y(v))));
+    ctx.lineTo(x(run[run.length - 1][0] + 0.5), y(0));
+    ctx.lineTo(x(run[0][0] + 0.5), y(0));
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.beginPath();
+    run.forEach(([i, v], k) => (k ? ctx.lineTo(x(i + 0.5), y(v)) : ctx.moveTo(x(i + 0.5), y(v))));
+    ctx.strokeStyle = "#2b4bd8";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  });
   ctx.font = "16px sans-serif";
   G.events.forEach((e) => ctx.fillText(e.type === "drowsy" ? "💤" : "👀", x(e.t) - 8, pad.t - 4));
+}
+
+function drawHistory(cv, hist) {
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#f6f7fd";
+  ctx.fillRect(0, 0, W, H);
+  const max = Math.max(...hist.map((h) => h.score), 1);
+  const bw = (W - 20) / Math.max(hist.length, 5);
+  ctx.font = "11px 'Noto Sans KR', sans-serif";
+  ctx.textAlign = "center";
+  hist.forEach((h, i) => {
+    const bh = (h.score / max) * (H - 50);
+    const x = 10 + i * bw;
+    const latest = i === hist.length - 1;
+    ctx.fillStyle = latest ? "#6a5cff" : "#c8cff0";
+    ctx.fillRect(x + bw * 0.15, H - 22 - bh, bw * 0.7, bh);
+    ctx.fillStyle = latest ? "#2b4bd8" : "#6b7394";
+    ctx.fillText(num(h.score), x + bw / 2, H - 26 - bh);
+    ctx.fillText(latest ? "이번" : `${i + 1}회`, x + bw / 2, H - 8);
+  });
+}
+
+function shareUrl(score) {
+  const u = new URL(location.href);
+  u.search = "";
+  u.hash = "";
+  u.searchParams.set("vs", data.nickname || "친구");
+  u.searchParams.set("s", String(score));
+  return u.toString();
 }
 
 $("btn-card").onclick = () => {
@@ -711,25 +1074,27 @@ $("btn-card").onclick = () => {
   ctx.fillStyle = "#fff";
   ctx.textAlign = "center";
   ctx.font = "700 36px 'Noto Sans KR', sans-serif";
-  ctx.fillText("졸음 몬스터를 물리쳐라!", 540, 110);
+  ctx.fillText("졸음 몬스터를 물리쳐라!", 540, 100);
   ctx.font = "400 28px 'Noto Sans KR', sans-serif";
-  ctx.fillText(`${C.school} 「${C.title}」`, 540, 160);
-  ctx.font = "900 220px 'Noto Sans KR', sans-serif";
-  ctx.fillText(R.grade, 540, 410);
+  ctx.fillText(`${C.school} 「${C.title}」`, 540, 150);
+  ctx.font = "900 200px 'Noto Sans KR', sans-serif";
+  ctx.fillText(R.grade, 540, 370);
   ctx.font = "900 54px 'Noto Sans KR', sans-serif";
-  ctx.fillText(`「${R.title}」`, 540, 510);
-  ctx.font = "500 34px 'Noto Sans KR', sans-serif";
-  ctx.fillText(`집중도 ${R.avgFocus}%  ·  졸음 ${G.events.length}회  ·  정답률 ${Math.round(R.accRate * 100)}%`, 540, 590);
+  ctx.fillText(`「${R.title}」`, 540, 460);
+  ctx.font = "900 80px 'Noto Sans KR', sans-serif";
+  ctx.fillText(`${num(R.score)}점`, 540, 570);
+  ctx.font = "500 32px 'Noto Sans KR', sans-serif";
+  ctx.fillText(`${data.nickname || ""}  집중도 ${R.avgFocus}% · 정답률 ${Math.round(R.accRate * 100)}% · 최대 ${G.boss.maxCombo}콤보`, 540, 630);
   const chart = document.createElement("canvas");
   chart.width = 920;
   chart.height = 300;
   drawChart(chart, R.log, { bg: "#ffffff" });
-  ctx.drawImage(chart, 80, 650);
+  ctx.drawImage(chart, 80, 680);
   ctx.font = "700 40px 'Noto Sans KR', sans-serif";
-  ctx.fillText("너는 몇 분 버틸 수 있어? 🐮", 540, 1060);
-  ctx.font = "400 30px 'Noto Sans KR', sans-serif";
-  ctx.fillText(location.href.split("#")[0], 540, 1120);
-  ctx.fillText("K-MOOC에서 무료 수강 가능", 540, 1240);
+  ctx.fillText("이 점수, 넘을 수 있어? 🐮", 540, 1080);
+  ctx.font = "400 26px 'Noto Sans KR', sans-serif";
+  ctx.fillText(shareUrl(R.score), 540, 1135);
+  ctx.fillText("K-MOOC에서 무료 수강 가능", 540, 1250);
   const a = document.createElement("a");
   a.download = "졸음몬스터_결과.png";
   a.href = cv.toDataURL("image/png");
@@ -738,21 +1103,15 @@ $("btn-card").onclick = () => {
 
 $("btn-share").onclick = async () => {
   const R = G.result;
-  const text = `나는 '${C.title}' 3분 맛보기에서 「${R.title}」(${R.grade}등급)! 너는 졸음 몬스터를 이길 수 있어? 🐮💤`;
-  const url = location.href.split("#")[0];
+  const who = data.nickname ? `${data.nickname}의` : "내";
+  const text = `⚔️ 도전장! '${C.title}' 3분 맛보기 게임에서 ${who} 기록은 ${num(R.score)}점(${R.grade}등급, 「${R.title}」). 이 점수 넘을 수 있어? 🐮💤`;
+  const url = shareUrl(R.score);
   try {
     if (navigator.share) await navigator.share({ title: "졸음 몬스터를 물리쳐라!", text, url });
     else {
       await navigator.clipboard.writeText(`${text}\n${url}`);
-      toast("📋 도전장이 복사됐어요!");
+      toast("📋 도전장 링크가 복사됐어요! 친구에게 보내 보세요");
     }
   } catch {}
 };
 $("btn-retry").onclick = () => location.reload();
-
-// 개발/심사용: ?demo=1 이면 강의를 8배속으로 진행
-if (new URLSearchParams(location.search).get("demo")) {
-  G.speed = 8;
-  G.voice = false;
-  $("btn-speed").textContent = "8x";
-}
