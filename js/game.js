@@ -1,21 +1,31 @@
-import { FocusTracker } from "./focus.js?v=3";
-import { askTutor } from "./ai.js?v=3";
-import { Narrator, koreanVoices } from "./voice.js?v=3";
-import * as Rec from "./records.js?v=3";
+import { FocusTracker } from "./focus.js?v=4";
+import { askTutor } from "./ai.js?v=4";
+import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=4";
+import * as Rec from "./records.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const C = window.COURSE;
 const CFG = window.CONFIG;
 C.quiz.forEach((q, i) => (q.id = i));
 
-// 강의 구간별 시작 시각 계산
+// 강의 구간별 시작 시각 계산 (길이가 없으면 내레이션 길이로 자동: 초당 약 6.5자)
 let acc = 0;
 const SEGS = C.segments.map((s, i) => {
-  const seg = { ...s, index: i, start: acc };
-  acc += s.duration;
+  const duration = s.duration || Math.max(6, Math.ceil(s.narration.length / 6.5));
+  const seg = { ...s, duration, index: i, start: acc };
+  acc += duration;
   seg.end = acc;
+  // 문장별 시간 구간(글자 수 비례) — 자막과 음성 진행을 맞추는 데 사용
+  seg.sentences = splitSentences(s.narration);
+  let c = 0;
+  seg.win = seg.sentences.map((t) => {
+    const a = c;
+    c += t.length;
+    return [(a / s.narration.length) * duration, (c / s.narration.length) * duration];
+  });
   return seg;
 });
+const sentenceAt = (seg, t) => Math.max(0, seg.win.findIndex(([, b]) => t - seg.start < b));
 const TOTAL = acc;
 
 const DROWSY_SEC = 1.2; // 눈 감김 지속 시간 → 졸음
@@ -51,6 +61,15 @@ const G = {
 
 const tracker = new FocusTracker();
 const narrator = new Narrator();
+// 음성이 강의 진행을 이끈다: 문장이 시작되면 시계를 그 문장 시작으로, 구간 낭독이 끝나면 구간 끝으로
+narrator.onSentence = (seg, idx) => {
+  if (seg.index !== G.segIndex) return;
+  G.t = Math.max(G.t, seg.start + seg.win[idx][0]);
+  $("subtitle").textContent = seg.sentences[idx];
+};
+narrator.onDone = (seg) => {
+  if (seg.index === G.segIndex) G.t = Math.max(G.t, seg.end);
+};
 const video = CFG.videoSrc ? $("lecture-video") : null;
 const data = Rec.getData();
 
@@ -81,6 +100,7 @@ function toast(msg, ms = 2000) {
 
 // ───────────────── 인트로 ─────────────────
 $("course-title").textContent = C.title;
+$("lecture-len").textContent = TOTAL < 90 ? `${TOTAL}초` : `${Math.round(TOTAL / 60)}분`;
 $("hint-max").textContent = CFG.hintCards;
 $("nickname").value = data.nickname || "";
 $("nickname").oninput = (e) => {
@@ -287,7 +307,7 @@ function renderSegment(seg) {
     f.style.animation = "";
     setTimeout(() => (f.hidden = true), 2600);
   }
-  if (!G.paused) narrator.play(seg, (G.t - seg.start) / seg.duration);
+  if (!G.paused) narrator.play(seg, sentenceAt(seg, G.t));
   updateChapters();
 }
 
@@ -299,15 +319,15 @@ function updateSegmentProgress(seg) {
       li.classList.add("on");
     }
   });
-  const sentences = seg.narration.split(/(?<=[.?!])\s+/);
-  const idx = Math.min(sentences.length - 1, Math.floor(frac * sentences.length));
-  $("subtitle").textContent = sentences[idx];
+  const sp = narrator.speaking;
+  const idx = sp && sp.seg.index === seg.index ? sp.index : sentenceAt(seg, G.t);
+  $("subtitle").textContent = seg.sentences[idx];
 }
 
 function restartNarration() {
   if (G.paused || !G.playing) return;
   const seg = segAt(G.t);
-  narrator.play(seg, (G.t - seg.start) / seg.duration);
+  narrator.play(seg, sentenceAt(seg, G.t));
 }
 
 function setPaused(p) {
@@ -386,7 +406,14 @@ function loop(now) {
   last = now;
 
   if (!G.paused) {
-    G.t = video ? video.currentTime : G.t + dt * G.speed;
+    if (video) G.t = video.currentTime;
+    else {
+      let t = G.t + dt * G.speed;
+      // 음성이 아직 읽는 중이면 그 문장 끝을 넘어가지 않고 기다린다
+      const sp = narrator.speaking;
+      if (sp && sp.seg.index === G.segIndex) t = Math.min(t, sp.seg.start + sp.seg.win[sp.index][1] - 0.01);
+      G.t = Math.max(G.t, t);
+    }
     const seg = segAt(G.t);
     if (seg.index !== G.segIndex) {
       G.segIndex = seg.index;
@@ -835,9 +862,10 @@ function computeResult() {
     return { seg: s, avg: slice.length ? slice.reduce((a, v) => a + v, 0) / slice.length : 101, events: G.events.filter((e) => e.seg === s.id).length };
   });
   const weakest = [...segAvg].sort((a, c) => a.avg - c.avg || c.events - a.events)[0];
+  const segFocus = segAvg.map((x) => (x.avg > 100 ? null : Math.round(x.avg)));
   const drowsyQs = b.qs.filter((q) => q.tag === "drowsy");
   return {
-    log, avgFocus, accRate, grade, title, desc, weakest, score, watchedFrac: watchedFracAll,
+    log, avgFocus, accRate, grade, title, desc, weakest, segFocus, score, watchedFrac: watchedFracAll,
     breakdown: [["집중", focusPts], ["퀴즈·콤보", b.points], ["보스 격파", bossPts], ["남은 HP", hpPts]],
     drowsyQs: drowsyQs.length, drowsyCorrect: drowsyQs.filter((q) => q.correct).length,
   };
@@ -846,7 +874,8 @@ function computeResult() {
 function saveRecords(R) {
   const b = G.boss;
   const prevBest = data.history.length ? Math.max(...data.history.map((h) => h.score)) : null;
-  data.history.push({ date: Rec.today(), score: R.score, grade: R.grade, focus: R.avgFocus, acc: Math.round(R.accRate * 100) });
+  const prev = data.history[data.history.length - 1];
+  data.history.push({ date: Rec.today(), score: R.score, grade: R.grade, focus: R.avgFocus, acc: Math.round(R.accRate * 100), segs: R.segFocus });
   data.history = data.history.slice(-30);
   if (!data.days.includes(Rec.today())) data.days.push(Rec.today());
   data.days = data.days.slice(-60);
@@ -861,7 +890,7 @@ function saveRecords(R) {
   const fresh = earned.filter((id) => !data.badges[id]);
   fresh.forEach((id) => (data.badges[id] = Rec.today()));
   Rec.saveData(data);
-  return { prevBest, streak: st, fresh };
+  return { prevBest, streak: st, fresh, prev };
 }
 
 function countUp(node, to, ms = 1200) {
@@ -925,6 +954,8 @@ async function showResult() {
   if (R.watchedFrac < 0.98) wk.append(el("br"), el("small", null, `* 건너뛴 ${Math.round((1 - R.watchedFrac) * 100)}% 구간은 집중도에서 제외, 집중 점수는 시청한 비율만큼 계산됐어요.`));
   drawChart($("chart"), R.log);
 
+  renderSegCompare(R.segFocus, S.prev?.segs);
+
   if (S.fresh.length) {
     const nb = $("new-badges");
     nb.hidden = false;
@@ -969,6 +1000,34 @@ async function showResult() {
   renderRankList(list, top, top.find((t) => t.score === R.score));
 }
 
+// 구간별 집중도: 이번 판 vs 지난 판
+function renderSegCompare(now, before) {
+  const box = $("seg-compare");
+  box.innerHTML = "";
+  $("seg-compare-sub").textContent = before ? "지난 판 대비" : "다음 판부터 지난 판과 비교돼요";
+  SEGS.forEach((s, i) => {
+    const v = now[i];
+    const p = before?.[i];
+    const row = el("div", "m-row");
+    row.append(el("span", "m-name", `${i + 1}. ${s.title}`));
+    const bar = el("div", "m-bar");
+    const fill = el("div", "m-fill");
+    fill.style.width = `${v ?? 0}%`;
+    if (v != null && v < 60) fill.classList.add("weak");
+    bar.append(fill);
+    row.append(bar, el("span", "m-num", v == null ? "건너뜀" : `${v}%`));
+    let diff = "";
+    let cls = "flat";
+    if (v != null && p != null) {
+      const d = v - p;
+      diff = d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : "–";
+      cls = d > 0 ? "up" : d < 0 ? "down" : "flat";
+    }
+    row.append(el("span", `diff ${cls}`, diff));
+    box.append(row);
+  });
+}
+
 function drawChart(cv, log, opts = {}) {
   const ctx = cv.getContext("2d");
   const W = cv.width, H = cv.height;
@@ -994,7 +1053,7 @@ function drawChart(cv, log, opts = {}) {
   });
   // 건너뛴 구간 회색 처리
   ctx.fillStyle = "rgba(107,115,148,.18)";
-  log.forEach((v, i) => v === SKIPPED && ctx.fillRect(x(i), pad.t, x(i + 1) - x(i) + 0.5, H - pad.t - pad.b));
+  log.forEach((v, i) => v === SKIPPED && ctx.fillRect(Math.floor(x(i)), pad.t, Math.ceil(x(i + 1) - x(i)) + 1, H - pad.t - pad.b));
   ctx.fillStyle = "#6b7394";
   ctx.fillText("100", 4, y(100) + 4);
   ctx.fillText("0", 18, y(0) + 4);
@@ -1104,7 +1163,7 @@ $("btn-card").onclick = () => {
 $("btn-share").onclick = async () => {
   const R = G.result;
   const who = data.nickname ? `${data.nickname}의` : "내";
-  const text = `⚔️ 도전장! '${C.title}' 3분 맛보기 게임에서 ${who} 기록은 ${num(R.score)}점(${R.grade}등급, 「${R.title}」). 이 점수 넘을 수 있어? 🐮💤`;
+  const text = `⚔️ 도전장! '${C.title}' 맛보기 게임에서 ${who} 기록은 ${num(R.score)}점(${R.grade}등급, 「${R.title}」). 이 점수 넘을 수 있어? 🐮💤`;
   const url = shareUrl(R.score);
   try {
     if (navigator.share) await navigator.share({ title: "졸음 몬스터를 물리쳐라!", text, url });

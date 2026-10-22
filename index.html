@@ -7,7 +7,7 @@
   <meta name="description" content="중앙대학교 K-MOOC '멀티모달 인공지능의 이해와 학습' 맛보기 집중력 게임" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=3" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
 </head>
 <body>
   <!-- ① 인트로 -->
@@ -17,7 +17,7 @@
       <div class="badge">중앙대학교 K-MOOC · AI 플레이</div>
       <div class="mascot bounce">🐮</div>
       <h1>졸음 몬스터를<br />물리쳐라!</h1>
-      <p class="sub">「<span id="course-title"></span>」<br />3분 맛보기 강의, 끝까지 깨어 있을 수 있을까?</p>
+      <p class="sub">「<span id="course-title"></span>」<br /><span id="lecture-len"></span> 맛보기 강의, 끝까지 깨어 있을 수 있을까?</p>
       <ul class="rules">
         <li><b>💤 졸음 몬스터</b> 눈을 감거나 화면에서 눈을 떼면 몬스터가 HP를 갉아먹어요.</li>
         <li><b>❓ 힌트 카드</b> 이해 안 되는 순간 AI 튜터에게 질문하세요. (<span id="hint-max"></span>장 한정)</li>
@@ -33,7 +33,7 @@
       </div>
       <p class="privacy">🔒 카메라 영상은 내 브라우저 안에서만 분석되며, 저장하거나 전송하지 않아요.</p>
       <p id="cam-error" class="error" hidden></p>
-      <p class="version">버전 3 · 넘기기 버튼 · 랭킹 · 배지</p>
+      <p class="version">버전 4 · 넘기기 버튼 · 랭킹 · 배지</p>
     </div>
 
     <div id="my-records" class="card records" hidden>
@@ -170,6 +170,9 @@
       <canvas id="chart" width="720" height="200"></canvas>
       <p id="weakest" class="weakest"></p>
 
+      <h4>📊 구간별 집중도 <small id="seg-compare-sub"></small></h4>
+      <div id="seg-compare" class="mastery"></div>
+
       <div id="new-badges" class="new-badges" hidden></div>
 
       <div class="grid2">
@@ -187,7 +190,7 @@
       <ol id="rank-list" class="rank-list"></ol>
 
       <div class="cta">
-        <p>방금 3분, <b>전체 강좌</b>에서는 원리부터 실습까지 제대로 배워요.</p>
+        <p>방금 본 맛보기, <b>전체 강좌</b>에서는 원리부터 실습까지 제대로 배워요.</p>
         <a id="btn-course" class="btn primary big" target="_blank" rel="noopener">🎓 강좌 무료로 수강하러 가기</a>
       </div>
       <div class="actions">
@@ -228,7 +231,7 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/content.js?v=3"></script>
-  <script type="module" src="js/game.js?v=3"></script>
+  <script src="js/content.js?v=4"></script>
+  <script type="module" src="js/game.js?v=4"></script>
 </body>
 </html>

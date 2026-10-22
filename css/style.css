@@ -194,6 +194,11 @@ h4 small { color: var(--muted); font-weight: 500; margin-left: 4px; }
 .m-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-bar { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; }
 .m-fill { height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand2)); border-radius: 999px; transition: width .6s; }
+.m-fill.weak { background: linear-gradient(90deg, var(--bad), #ff9a7a); }
+.diff { font-size: 12px; font-weight: 900; min-width: 36px; text-align: right; }
+.diff.up { color: var(--good); }
+.diff.down { color: var(--bad); }
+.diff.flat { color: var(--muted); }
 .m-fill.full { background: linear-gradient(90deg, var(--good), #7ee8b8); }
 .m-num { font-weight: 700; color: var(--muted); min-width: 28px; text-align: right; }
 .new { background: var(--bad); color: #fff; font-size: 10px; font-weight: 900; padding: 1px 6px; border-radius: 999px; }
