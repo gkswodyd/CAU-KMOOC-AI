@@ -1,5 +1,5 @@
 // 학습 기록 · 배지 · 개념 마스터리 · 랭킹
-// 개인 기록은 브라우저(localStorage)에 남고, CONFIG.apiBase가 있으면 전체 랭킹 서버와 연동합니다.
+// 개인 기록은 브라우저(localStorage)에 남고, CONFIG.rankApi가 있으면 전체 랭킹 서버와 연동합니다.
 
 const KEY = "kmooc-multimodal-game-v1";
 
@@ -57,7 +57,7 @@ export const BADGES = [
   { id: "perfect", icon: "💯", name: "퍼펙트", desc: "보스전 전 문제 정답" },
   { id: "comeback", icon: "🔥", name: "역전의 용사", desc: "졸았던 구간 문제를 모두 맞히기" },
   { id: "combo5", icon: "⚡", name: "5콤보", desc: "5문제 연속 정답" },
-  { id: "curious", icon: "🙋", name: "질문왕", desc: "AI 튜터에게 3번 질문" },
+  { id: "curious", icon: "🙋", name: "질문왕", desc: "도우미·교수님께 3번 질문" },
   { id: "gradeS", icon: "👑", name: "S등급", desc: "S등급 달성" },
   { id: "streak3", icon: "📅", name: "작심삼일 돌파", desc: "3일 연속 학습" },
   { id: "master", icon: "🧠", name: "개념 마스터", desc: "6개 개념 마스터리 100%" },
@@ -85,7 +85,7 @@ export function checkBadges(ctx) {
 
 // ── 전체 랭킹 (worker/ 의 /rank) ──
 export async function fetchRanking() {
-  const base = window.CONFIG.apiBase;
+  const base = window.CONFIG.rankApi;
   if (!base) return null;
   try {
     const res = await fetch(`${base}/rank`);
@@ -98,7 +98,7 @@ export async function fetchRanking() {
 }
 
 export async function submitScore(entry) {
-  const base = window.CONFIG.apiBase;
+  const base = window.CONFIG.rankApi;
   if (!base || !entry.name) return null;
   try {
     const res = await fetch(`${base}/rank`, {

@@ -1,7 +1,7 @@
-import { FocusTracker } from "./focus.js?v=4";
-import { askTutor } from "./ai.js?v=4";
-import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=4";
-import * as Rec from "./records.js?v=4";
+import { FocusTracker } from "./focus.js?v=5";
+import { helperAnswer, professorQuestion } from "./helper.js?v=5";
+import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=5";
+import * as Rec from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const C = window.COURSE;
@@ -573,7 +573,7 @@ function endLecture() {
   setTimeout(startBoss, 1600);
 }
 
-// ───────────────── AI 튜터 ─────────────────
+// ───────────────── 학습 도우미 · 교수님께 질문 ─────────────────
 let tutorSeg = null;
 let tutorResume = false;
 
@@ -583,7 +583,8 @@ function openTutor(seg) {
   if (tutorResume) setPaused(true);
   $("tutor-seg").textContent = seg.title;
   $("tutor").hidden = false;
-  if (!$("tutor-log").children.length) addMsg("ai", `궁금한 걸 물어보세요! 질문 1번에 힌트 카드 1장을 써요. (남은 카드 ${G.hintsLeft}장)`);
+  if (!$("tutor-log").children.length)
+    addMsg("ai", `궁금한 걸 물어보세요! 질문 1번에 힌트 카드 1장을 써요. (남은 카드 ${G.hintsLeft}장)\n더 깊은 질문은 아래 '교수님께 질문하기'로 직접 물어볼 수 있어요.`);
   $("tutor-input").focus();
 }
 function closeTutor() {
@@ -601,21 +602,35 @@ async function ask(q) {
   q = q.trim();
   if (!q) return;
   if (G.hintsLeft <= 0) {
-    addMsg("ai", "힌트 카드를 모두 썼어요! 🃏 전체 강좌에서는 Q&A 게시판으로 언제든 질문할 수 있어요.");
+    addMsg("ai", "힌트 카드를 모두 썼어요! 🃏 남은 궁금증은 '교수님께 질문하기'로 직접 물어보세요.");
+    G.lastQ = q;
     return;
   }
   G.hintsLeft--;
   G.hintsUsed++;
   $("hint-left").textContent = G.hintsLeft;
   addMsg("me", q);
-  const pending = addMsg("ai", "생각 중… 🤔");
-  const answer = await askTutor(q, tutorSeg, G.chat);
-  pending.textContent = answer;
-  G.chat.push({ role: "user", content: q }, { role: "assistant", content: answer });
+  G.lastQ = q;
+  addMsg("ai", helperAnswer(q, tutorSeg));
+}
+
+// 질문 문구를 복사하고 강좌 Q&A를 새 탭으로 연다 (Q&A는 수강신청 후 이용 가능)
+async function askProfessor(seg, question) {
+  const text = professorQuestion(question ?? ($("tutor-input").value.trim() || G.lastQ), seg);
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("📋 질문이 복사됐어요! Q&A 게시판에 붙여넣으세요", 3000);
+  } catch {
+    toast("Q&A 게시판에서 질문을 남겨 주세요", 3000);
+  }
+  G.profQs = (G.profQs || 0) + 1;
+  window.open(CFG.qnaUrl, "_blank", "noopener");
 }
 
 $("btn-hint").onclick = () => openTutor(segAt(G.t));
 $("tutor-close").onclick = closeTutor;
+$("btn-professor").onclick = () => askProfessor(tutorSeg);
+$("btn-professor-result").onclick = () => askProfessor(segById(G.result.weakest.seg.id), "");
 $("tutor-form").onsubmit = (e) => {
   e.preventDefault();
   ask($("tutor-input").value);
@@ -769,7 +784,7 @@ function answer(i) {
   if (!ok) {
     const re = el("button", "btn small", "📺 그 구간 다시 보기");
     re.onclick = () => openReplay(seg);
-    const ai = el("button", "btn small", `🤖 AI에게 물어보기 (${G.hintsLeft})`);
+    const ai = el("button", "btn small", `💡 도우미에게 묻기 (${G.hintsLeft})`);
     ai.onclick = () => openTutor(seg);
     row.append(re, ai);
   }
@@ -882,7 +897,7 @@ function saveRecords(R) {
   const st = Rec.streak(data.days);
   const masteryAll = Rec.mastery(data, SEGS, C.quiz).every((m) => m.done === m.total);
   const earned = Rec.checkBadges({
-    play: { ...R, events: G.events.length, won: b.won, correct: b.correct, questions: b.qs.length, maxCombo: b.maxCombo, hints: G.hintsUsed },
+    play: { ...R, events: G.events.length, won: b.won, correct: b.correct, questions: b.qs.length, maxCombo: b.maxCombo, hints: G.hintsUsed + (G.profQs || 0) },
     streak: st,
     masteryAll,
     rival,
@@ -978,7 +993,7 @@ async function showResult() {
   // 랭킹: 서버가 있으면 전체 랭킹, 없으면 내 기기의 기록
   const me = { name: data.nickname || "나", score: R.score, grade: R.grade };
   const list = $("rank-list");
-  if (CFG.apiBase && data.nickname) {
+  if (CFG.rankApi && data.nickname) {
     $("rank-title").textContent = "🏆 전체 랭킹 (등록 중…)";
     const res = await Rec.submitScore(me);
     if (res?.top) {
@@ -994,7 +1009,7 @@ async function showResult() {
       return;
     }
   }
-  $("rank-title").textContent = CFG.apiBase && !data.nickname ? "🏆 내 기록 TOP 5 (닉네임을 입력하면 전체 랭킹에 등록돼요)" : "🏆 내 기록 TOP 5";
+  $("rank-title").textContent = CFG.rankApi && !data.nickname ? "🏆 내 기록 TOP 5 (닉네임을 입력하면 전체 랭킹에 등록돼요)" : "🏆 내 기록 TOP 5";
   const mine = data.history.map((h) => ({ name: `${h.date} · ${data.nickname || "나"}`, score: h.score, grade: h.grade }));
   const top = mine.sort((a, c) => c.score - a.score).slice(0, 5);
   renderRankList(list, top, top.find((t) => t.score === R.score));

@@ -132,6 +132,10 @@ button { font: inherit; cursor: pointer; }
 .quick { display: flex; gap: 6px; margin: 8px 0; flex-wrap: wrap; }
 .quick button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 13px; }
 .tutor-form { display: flex; gap: 6px; }
+.professor { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.professor small { color: var(--muted); font-size: 12px; }
+.cta .btn + .btn { margin-left: 8px; }
+.rules b.inline { display: inline; }
 .tutor-form input { flex: 1; border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; min-width: 0; }
 
 .modal { position: fixed; inset: 0; background: rgba(5,10,30,.65); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; }
