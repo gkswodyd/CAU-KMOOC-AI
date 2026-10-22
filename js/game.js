@@ -1,7 +1,7 @@
-import { FocusTracker } from "./focus.js";
-import { askTutor } from "./ai.js";
-import { Narrator, koreanVoices } from "./voice.js";
-import * as Rec from "./records.js";
+import { FocusTracker } from "./focus.js?v=3";
+import { askTutor } from "./ai.js?v=3";
+import { Narrator, koreanVoices } from "./voice.js?v=3";
+import * as Rec from "./records.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const C = window.COURSE;
