@@ -1,7 +1,7 @@
-import { FocusTracker } from "./focus.js?v=7";
-import { helperAnswer, professorQuestion } from "./helper.js?v=7";
-import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=7";
-import * as Rec from "./records.js?v=7";
+import { FocusTracker } from "./focus.js?v=8";
+import { helperAnswer, professorQuestion } from "./helper.js?v=8";
+import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=8";
+import * as Rec from "./records.js?v=8";
 
 const $ = (id) => document.getElementById(id);
 const C = window.COURSE;
@@ -248,6 +248,15 @@ function updateChapters() {
     if (li) ol.scrollTop = Math.max(0, li.offsetTop - ol.offsetTop - ol.clientHeight / 2 + li.offsetHeight / 2);
   }
 }
+
+// 사람 같은 목소리(Edge의 Natural 등)가 없으면 시작 화면에 안내
+function checkVoiceTip() {
+  const vs = koreanVoices();
+  if (!vs.length && !("speechSynthesis" in window)) return;
+  $("voice-tip").hidden = vs.some((v) => /natural|neural|online/i.test(v.name)) || !!CFG.videoSrc || C.segments.every((s) => s.audio);
+}
+checkVoiceTip();
+if ("speechSynthesis" in window) speechSynthesis.addEventListener("voiceschanged", checkVoiceTip);
 
 function setupVoices() {
   const sel = $("voice-select");
