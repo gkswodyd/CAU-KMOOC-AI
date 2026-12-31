@@ -1,7 +1,7 @@
-import { FocusTracker } from "./focus.js?v=6";
-import { helperAnswer, professorQuestion } from "./helper.js?v=6";
-import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=6";
-import * as Rec from "./records.js?v=6";
+import { FocusTracker } from "./focus.js?v=7";
+import { helperAnswer, professorQuestion } from "./helper.js?v=7";
+import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=7";
+import * as Rec from "./records.js?v=7";
 
 const $ = (id) => document.getElementById(id);
 const C = window.COURSE;
@@ -29,7 +29,7 @@ const sentenceAt = (seg, t) => Math.max(0, seg.win.findIndex(([, b]) => t - seg.
 const TOTAL = acc;
 
 const DROWSY_SEC = 1.2; // 눈 감김 지속 시간 → 졸음
-const AWAY_SEC = 2.0; // 시선 이탈 지속 시간 → 이탈
+const AWAY_SEC = 1.5; // 시선 이탈 지속 시간 → 이탈
 const RECOVER_SEC = 0.6; // 다시 집중으로 인정되는 시간
 const SKIPPED = -1; // focusLog: 건너뛴 초
 
@@ -77,6 +77,7 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 const num = (n) => Math.round(n).toLocaleString("ko-KR");
 const segAt = (t) => SEGS.find((s) => t < s.end) || SEGS[SEGS.length - 1];
 const segById = (id) => SEGS.find((s) => s.id === id);
+const lab = (s) => s.label || `${s.index + 1}`;
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -122,7 +123,7 @@ function renderMastery(box, sumEl, newly = new Set()) {
     done += d;
     total += t;
     const row = el("div", "m-row");
-    row.append(el("span", "m-name", `${seg.index + 1}. ${seg.title}`));
+    row.append(el("span", "m-name", `${lab(seg)}. ${seg.title}`));
     const bar = el("div", "m-bar");
     const fill = el("div", "m-fill");
     fill.style.width = `${(d / t) * 100}%`;
@@ -191,6 +192,7 @@ $("btn-cam").onclick = async () => {
     await tracker.startCamera($("cam"));
     $("cam").hidden = false;
     startLecture();
+    toast("🎯 처음 1~2초는 화면을 편하게 바라봐 주세요. 그 자세를 기준으로 시선을 봐요");
   } catch (e) {
     console.error(e);
     $("cam-error").hidden = false;
@@ -223,7 +225,7 @@ function buildChapters() {
   SEGS.forEach((s) => {
     const li = el("li");
     const btn = el("button");
-    btn.append(el("span", "c-no", `${s.index + 1}`), el("span", "c-title", `${s.emphasis ? "⭐ " : ""}${s.title}`), el("span", "c-point", s.point), el("span", "c-state"));
+    btn.append(el("span", "c-no", lab(s)), el("span", "c-title", `${s.emphasis ? "⭐ " : ""}${s.title}`), el("span", "c-point", s.point), el("span", "c-state"));
     btn.onclick = () => jumpTo(s.start);
     li.append(btn);
     ol.append(li);
@@ -239,6 +241,12 @@ function updateChapters() {
     li.className = i === cur.index ? "current" : w >= 0.9 ? "done" : skipped && s.end <= G.t ? "skipped" : "";
     li.querySelector(".c-state").textContent = i === cur.index ? "▶ 시청 중" : w >= 0.9 ? "✔" : skipped && s.end <= G.t ? "⏭ 건너뜀" : `${fmt(s.start)}`;
   });
+  // 목차가 길면 지금 강의가 보이도록 목록 안에서만 스크롤
+  if (updateChapters.last !== cur.index) {
+    updateChapters.last = cur.index;
+    const ol = $("chapters"), li = ol.children[cur.index];
+    if (li) ol.scrollTop = Math.max(0, li.offsetTop - ol.offsetTop - ol.clientHeight / 2 + li.offsetHeight / 2);
+  }
 }
 
 function setupVoices() {
@@ -286,11 +294,11 @@ function startLecture() {
 }
 
 function renderSegment(seg) {
-  $("slide-no").textContent = `${seg.index + 1} / ${SEGS.length}`;
+  $("slide-no").textContent = seg.label ? `${seg.label}강 · ${seg.index + 1} / ${SEGS.length}` : `${seg.index + 1} / ${SEGS.length}`;
   $("slide-title").textContent = seg.title;
   $("slide-visual").textContent = seg.visual;
   $("slide-star").hidden = !seg.emphasis;
-  $("point-title").textContent = `${seg.index + 1}. ${seg.title}`;
+  $("point-title").textContent = `${lab(seg)}. ${seg.title}`;
   $("point-text").textContent = seg.point;
   const ul = $("slide-bullets");
   ul.innerHTML = "";
@@ -448,7 +456,7 @@ function updateFocus(dt, seg) {
 
 function updateCameraFocus(dt, seg) {
   const st = tracker.state;
-  const kind = st.eyesClosed ? "drowsy" : st.away ? "away" : null;
+  const kind = st.eyesClosed ? "drowsy" : st.away && !(st.calibrating && st.face) ? "away" : null;
   const now = performance.now() / 1000;
 
   if (kind) {
@@ -554,7 +562,14 @@ function renderHud() {
   const bad = G.episode || G.ambush || G.badKind;
   const pill = $("focus-status");
   pill.className = `pill ${bad ? "warn" : "ok"}`;
-  pill.textContent = bad ? (G.badKind === "away" || G.episode === "away" ? "👀 시선 이탈" : "😴 졸음 감지") : "😀 집중 중";
+  const st = tracker.mode === "camera" ? tracker.state : null;
+  if (st?.calibrating && !bad) {
+    pill.className = "pill";
+    pill.textContent = st.face ? "🎯 화면 보는 자세 기억 중…" : "🙂 얼굴을 카메라에 비춰 주세요";
+  } else {
+    pill.textContent = bad ? (G.badKind === "away" || G.episode === "away" ? "👀 시선 이탈" : "😴 졸음 감지") : "😀 집중 중";
+    if (bad && st?.reason) pill.textContent += ` · ${st.reason}`;
+  }
 }
 
 function watchedFrac(seg) {
@@ -653,10 +668,10 @@ function buildQuestions() {
   const prio = (a, b) => !!data.mastered[a.id] - !!data.mastered[b.id] || b.star - a.star;
   // 1) 졸았던 구간 (구간당 최대 2개)
   drowsySegs.forEach((id) => C.quiz.filter((q) => q.seg === id).sort(prio).slice(0, 2).forEach((q) => add(q, "drowsy")));
-  // 2) 건너뛴 구간 (구간당 1개)
-  skippedSegs.forEach((id) => C.quiz.filter((q) => q.seg === id).sort(prio).slice(0, 1).forEach((q) => add(q, "skipped")));
-  // 3) 교수님 강조 문제
+  // 2) 핵심 문제 (주차별 1개씩 고르게)
   C.quiz.filter((q) => q.star).sort(prio).forEach((q) => add(q, "star"));
+  // 3) 건너뛴 구간 (구간당 1개, 앞 주차에 몰리지 않게 섞어서)
+  skippedSegs.sort(() => Math.random() - 0.5).forEach((id) => C.quiz.filter((q) => q.seg === id).sort(prio).slice(0, 1).forEach((q) => add(q, "skipped")));
   // 4) 아직 못 맞혀 본 문제로 최소 6문제까지
   [...C.quiz].sort(prio).forEach((q) => picked.length < 6 && add(q, data.mastered[q.id] ? "normal" : "review"));
   const order = (q) => SEGS.findIndex((s) => s.id === q.seg);
@@ -1024,7 +1039,7 @@ function renderSegCompare(now, before) {
     const v = now[i];
     const p = before?.[i];
     const row = el("div", "m-row");
-    row.append(el("span", "m-name", `${i + 1}. ${s.title}`));
+    row.append(el("span", "m-name", `${lab(s)}. ${s.title}`));
     const bar = el("div", "m-bar");
     const fill = el("div", "m-fill");
     fill.style.width = `${v ?? 0}%`;
@@ -1064,7 +1079,9 @@ function drawChart(cv, log, opts = {}) {
     ctx.lineTo(x(s.start), H - pad.b);
     ctx.stroke();
     ctx.fillStyle = "#6b7394";
-    ctx.fillText(`${i + 1}${s.emphasis ? "⭐" : ""}`, x(s.start) + 4, H - 8);
+    // 구간이 많으면(주차-강 라벨) 주차 시작에만 번호 표시
+    if (!s.label) ctx.fillText(`${i + 1}${s.emphasis ? "⭐" : ""}`, x(s.start) + 4, H - 8);
+    else if (s.label.endsWith("-1")) ctx.fillText(`${s.label.split("-")[0]}주`, x(s.start) + 4, H - 8);
   });
   // 건너뛴 구간 회색 처리
   ctx.fillStyle = "rgba(107,115,148,.18)";
