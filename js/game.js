@@ -1,7 +1,7 @@
-import { FocusTracker } from "./focus.js?v=5";
-import { helperAnswer, professorQuestion } from "./helper.js?v=5";
-import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=5";
-import * as Rec from "./records.js?v=5";
+import { FocusTracker } from "./focus.js?v=6";
+import { helperAnswer, professorQuestion } from "./helper.js?v=6";
+import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=6";
+import * as Rec from "./records.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const C = window.COURSE;
@@ -700,7 +700,7 @@ function renderBossBars() {
 const TAGS = {
   drowsy: ["drowsy", "💤 내가 졸았던 구간 (데미지 x1.5)"],
   skipped: ["skipped", "⏭ 건너뛴 구간"],
-  star: ["star", "⭐ 교수님 강조"],
+  star: ["star", "⭐ 핵심 개념"],
   review: ["", "🆕 아직 못 맞혀 본 문제"],
   normal: ["", "📘 복습"],
 };
