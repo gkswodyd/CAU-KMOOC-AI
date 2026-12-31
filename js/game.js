@@ -1,7 +1,7 @@
-import { FocusTracker } from "./focus.js?v=8";
-import { helperAnswer, professorQuestion } from "./helper.js?v=8";
-import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=8";
-import * as Rec from "./records.js?v=8";
+import { FocusTracker } from "./focus.js?v=9";
+import { helperAnswer, professorQuestion } from "./helper.js?v=9";
+import { Narrator, koreanVoices, splitSentences } from "./voice.js?v=9";
+import * as Rec from "./records.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 const C = window.COURSE;
@@ -32,6 +32,7 @@ const DROWSY_SEC = 1.2; // 눈 감김 지속 시간 → 졸음
 const AWAY_SEC = 1.5; // 시선 이탈 지속 시간 → 이탈
 const RECOVER_SEC = 0.6; // 다시 집중으로 인정되는 시간
 const SKIPPED = -1; // focusLog: 건너뛴 초
+const VOICE_KEY = "kmooc-voice";
 
 const params = new URLSearchParams(location.search);
 const rival = params.get("vs") && params.get("s")
@@ -294,7 +295,12 @@ function startLecture() {
     G.speed = 8;
     narrator.enabled = false;
     $("btn-speed").textContent = "8x";
-    $("btn-voice").textContent = "🔇 음성";
+    $("btn-voice").textContent = "🔇 음성 켜기";
+  }
+  // 기본은 낱말카드처럼 읽으며 진행(음성 꺼짐). 음성을 켜면 다음 판에도 기억
+  if (!video && !params.get("demo")) {
+    narrator.enabled = localStorage.getItem(VOICE_KEY) === "on";
+    $("btn-voice").textContent = narrator.enabled ? "🔊 음성 끄기" : "🔇 음성 켜기";
   }
   narrator.rate = G.speed;
   G.playing = true;
@@ -309,6 +315,10 @@ function renderSegment(seg) {
   $("slide-star").hidden = !seg.emphasis;
   $("point-title").textContent = `${lab(seg)}. ${seg.title}`;
   $("point-text").textContent = seg.point;
+  const card = $("slide");
+  card.classList.remove("flip");
+  void card.offsetWidth;
+  card.classList.add("flip");
   const ul = $("slide-bullets");
   ul.innerHTML = "";
   seg.bullets.forEach((b) => {
@@ -391,9 +401,19 @@ $("btn-speed").onclick = () => {
   if (video) video.playbackRate = G.speed;
   restartNarration();
 };
+// 키보드: → 다음 카드, ← 이전 카드, 스페이스 일시정지 (강의 중에만)
+document.addEventListener("keydown", (e) => {
+  if (!$("screen-lecture").classList.contains("active") || e.target.closest("input, textarea, select")) return;
+  if (e.key === "ArrowRight") $("btn-next").click();
+  else if (e.key === "ArrowLeft") jumpTo(SEGS[Math.max(0, segAt(G.t).index - 1)].start);
+  else if (e.key === " ") $("btn-play").click();
+  else return;
+  e.preventDefault();
+});
 $("btn-voice").onclick = () => {
   narrator.enabled = !narrator.enabled;
-  $("btn-voice").textContent = narrator.enabled ? "🔊 음성" : "🔇 음성";
+  localStorage.setItem(VOICE_KEY, narrator.enabled ? "on" : "off");
+  $("btn-voice").textContent = narrator.enabled ? "🔊 음성 끄기" : "🔇 음성 켜기";
   if (!narrator.enabled) narrator.stop();
   else restartNarration();
 };

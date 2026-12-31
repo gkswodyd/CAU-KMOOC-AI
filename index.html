@@ -7,7 +7,7 @@
   <meta name="description" content="중앙대학교 K-MOOC '멀티모달 인공지능의 이해와 학습' 맛보기 집중력 게임" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=8" />
+  <link rel="stylesheet" href="css/style.css?v=9" />
 </head>
 <body>
   <!-- ① 인트로 -->
@@ -33,8 +33,8 @@
       </div>
       <p class="privacy">🔒 카메라 영상은 내 브라우저 안에서만 분석되며, 저장하거나 전송하지 않아요.</p>
       <p id="cam-error" class="error" hidden></p>
-      <p id="voice-tip" class="privacy" hidden>🔊 지금 브라우저엔 기계음만 있어요. <b>엣지(Edge)</b>로 열면 사람 같은 무료 AI 목소리(Natural)로 들려요.</p>
-      <p class="version">버전 8 · 6주 18강 · 눈동자 시선 감지</p>
+      <p id="voice-tip" class="privacy" hidden>🔊 강의는 카드로 읽으며 진행돼요. 음성도 켜고 싶다면 <b>엣지(Edge)</b>에서 더 자연스러운 목소리로 들을 수 있어요.</p>
+      <p class="version">버전 9 · 6주 18강 카드 · 눈동자 시선 감지</p>
     </div>
 
     <div id="my-records" class="card records" hidden>
@@ -95,9 +95,9 @@
 
     <footer class="controls">
       <button id="btn-play" class="btn small">⏸ 일시정지</button>
-      <button id="btn-next" class="btn small">⏭ 다음 구간</button>
+      <button id="btn-next" class="btn small" title="다음 카드 (→ 키)">⏭ 다음 카드</button>
       <button id="btn-speed" class="btn small">1x</button>
-      <button id="btn-voice" class="btn small">🔊 음성</button>
+      <button id="btn-voice" class="btn small" title="음성 내레이션 켜기/끄기">🔇 음성 켜기</button>
       <select id="voice-select" class="select" title="목소리 선택" hidden></select>
       <span class="time" id="time-label">0:00 / 0:00</span>
       <button id="btn-hint" class="btn small primary">❓ 질문하기 (<span id="hint-left"></span>)</button>
@@ -237,7 +237,7 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/content.js?v=8"></script>
-  <script type="module" src="js/game.js?v=8"></script>
+  <script src="js/content.js?v=9"></script>
+  <script type="module" src="js/game.js?v=9"></script>
 </body>
 </html>

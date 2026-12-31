@@ -89,13 +89,15 @@ button { font: inherit; cursor: pointer; }
 .slide ul { padding-left: 20px; margin: 0; display: grid; gap: 8px; font-size: clamp(15px, 2.4vw, 19px); line-height: 1.5; }
 .slide li.on { animation: pop .4s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translateX(-8px); } }
+.slide.flip { animation: cardIn .45s ease-out; }
+@keyframes cardIn { from { opacity: .2; transform: perspective(900px) rotateY(-70deg) scale(.96); } }
 .slide video { width: 100%; border-radius: 12px; margin-top: 12px; }
 .star-flash {
   position: absolute; right: 18px; top: 18px; background: var(--accent); color: #5a4500; font-weight: 900;
   padding: 8px 14px; border-radius: 12px; animation: flash 1.2s ease-out;
 }
 @keyframes flash { 0% { transform: scale(.6); opacity: 0; } 30% { transform: scale(1.1); opacity: 1; } }
-.subtitle { color: #fff; background: rgba(0,0,0,.45); border-radius: 12px; padding: 12px 16px; margin: 12px 0 0; min-height: 52px; line-height: 1.6; font-size: 15px; }
+.subtitle { color: #fff; background: rgba(0,0,0,.45); border-radius: 12px; padding: 12px 16px; margin: 12px 0 0; min-height: 52px; line-height: 1.6; font-size: 17px; }
 
 .monster { position: absolute; z-index: 5; display: flex; flex-direction: column; align-items: center; pointer-events: auto; cursor: pointer; animation: creep 2.5s ease-in-out infinite; }
 .monster-body { font-size: 84px; filter: drop-shadow(0 8px 16px rgba(0,0,0,.4)); }
