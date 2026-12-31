@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>졸음 몬스터를 물리쳐라 · 멀티모달 AI</title>
+  <meta name="description" content="중앙대학교 K-MOOC '멀티모달 인공지능의 이해와 학습' 맛보기 집중력 게임" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css?v=9" />
+</head>
+<body>
+  <!-- ① 인트로 -->
+  <section id="screen-intro" class="screen active">
+    <div id="rival-banner" class="rival-banner" hidden></div>
+    <div class="card intro">
+      <div class="badge">중앙대학교 K-MOOC · AI 플레이</div>
+      <div class="mascot bounce">🐮</div>
+      <h1>졸음 몬스터를<br />물리쳐라!</h1>
+      <p class="sub">「<span id="course-title"></span>」<br /><span id="lecture-len"></span> 맛보기 강의, 끝까지 깨어 있을 수 있을까?</p>
+      <ul class="rules">
+        <li><b>💤 졸음 몬스터</b> 눈을 감거나, 고개를 돌리거나, 눈동자가 화면 밖(휴대폰 등)을 보면 몬스터가 HP를 갉아먹어요.</li>
+        <li><b>❓ 힌트 카드</b> 이해 안 되는 순간 학습 도우미에게 물어보세요(<span id="hint-max"></span>장 한정). 더 궁금하면 <b class="inline">교수님께 직접 질문</b>할 수 있어요.</li>
+        <li><b>⭐ 보스전 & 랭킹</b> 강조 내용과 <u>내가 졸았던·건너뛴 구간</u>이 문제로 나와요. 연속 정답 콤보로 점수를 올려 랭킹에 도전!</li>
+      </ul>
+      <label class="nick">
+        <span>닉네임 <small>(랭킹·도전장에 표시)</small></span>
+        <input id="nickname" maxlength="12" placeholder="예: 멀티모달고수" autocomplete="nickname" />
+      </label>
+      <div class="actions">
+        <button id="btn-cam" class="btn primary">📷 카메라로 도전 (추천)</button>
+        <button id="btn-nocam" class="btn">🖱️ 카메라 없이 도전</button>
+      </div>
+      <p class="privacy">🔒 카메라 영상은 내 브라우저 안에서만 분석되며, 저장하거나 전송하지 않아요.</p>
+      <p id="cam-error" class="error" hidden></p>
+      <p id="voice-tip" class="privacy" hidden>🔊 강의는 카드로 읽으며 진행돼요. 음성도 켜고 싶다면 <b>엣지(Edge)</b>에서 더 자연스러운 목소리로 들을 수 있어요.</p>
+      <p class="version">버전 9 · 6주 18강 카드 · 눈동자 시선 감지</p>
+    </div>
+
+    <div id="my-records" class="card records" hidden>
+      <h3>📒 나의 학습 기록</h3>
+      <div class="stats" id="rec-stats"></div>
+      <h4>🧠 개념 마스터리 <small id="mastery-sum"></small></h4>
+      <div id="rec-mastery" class="mastery"></div>
+      <h4>🎖️ 배지 <small id="badge-sum"></small></h4>
+      <div id="rec-badges" class="badges"></div>
+    </div>
+
+    <div id="intro-rank" class="card records" hidden>
+      <h3>🏆 실시간 랭킹 TOP 5</h3>
+      <ol id="intro-rank-list" class="rank-list"></ol>
+    </div>
+  </section>
+
+  <!-- ② 강의 스테이지 -->
+  <section id="screen-lecture" class="screen">
+    <header class="hud">
+      <div class="hp-wrap">
+        <span class="hp-label">집중력</span>
+        <div class="bar"><div id="hp-bar" class="bar-fill"></div></div>
+        <span id="hp-num">100</span>
+      </div>
+      <div class="hud-right">
+        <span id="focus-status" class="pill ok">😀 집중 중</span>
+        <span class="pill">💤 <b id="drowsy-count">0</b></span>
+      </div>
+    </header>
+
+    <div class="stage">
+      <div id="slide" class="slide">
+        <div class="slide-head">
+          <span id="slide-no" class="slide-no"></span>
+          <span id="slide-star" class="star-tag" hidden>⭐ 핵심 개념</span>
+        </div>
+        <h2 id="slide-title"></h2>
+        <div id="slide-visual" class="slide-visual"></div>
+        <ul id="slide-bullets"></ul>
+        <video id="lecture-video" playsinline hidden></video>
+        <div id="star-flash" class="star-flash" hidden>⭐ 핵심 포인트! 보스전에 나와요</div>
+      </div>
+      <p id="subtitle" class="subtitle"></p>
+
+      <div id="monster" class="monster" hidden>
+        <div class="monster-body">👾</div>
+        <div class="monster-say" id="monster-say">Zzz… 졸리지?</div>
+      </div>
+
+      <video id="cam" class="cam" playsinline muted hidden></video>
+    </div>
+
+    <div class="timeline">
+      <div id="timeline-segs" class="timeline-segs"></div>
+      <div id="timeline-head" class="timeline-head"></div>
+    </div>
+
+    <footer class="controls">
+      <button id="btn-play" class="btn small">⏸ 일시정지</button>
+      <button id="btn-next" class="btn small" title="다음 카드 (→ 키)">⏭ 다음 카드</button>
+      <button id="btn-speed" class="btn small">1x</button>
+      <button id="btn-voice" class="btn small" title="음성 내레이션 켜기/끄기">🔇 음성 켜기</button>
+      <select id="voice-select" class="select" title="목소리 선택" hidden></select>
+      <span class="time" id="time-label">0:00 / 0:00</span>
+      <button id="btn-hint" class="btn small primary">❓ 질문하기 (<span id="hint-left"></span>)</button>
+      <button id="btn-skip" class="btn small warn">⏩ 퀴즈로 바로</button>
+    </footer>
+
+    <div class="points">
+      <div class="point-now">
+        <span class="tag">📌 지금 포인트</span>
+        <b id="point-title"></b>
+        <p id="point-text"></p>
+      </div>
+      <ol id="chapters" class="chapters"></ol>
+    </div>
+  </section>
+
+  <!-- ③ 보스전 -->
+  <section id="screen-boss" class="screen">
+    <div class="boss-score">
+      <span>점수 <b id="boss-points">0</b></span>
+      <span id="combo" class="combo" hidden></span>
+    </div>
+    <div class="boss-arena">
+      <div class="fighter">
+        <div class="avatar">🐮</div>
+        <div class="bar small"><div id="player-bar" class="bar-fill"></div></div>
+        <span class="name">나 (<span id="player-hp"></span>)</span>
+      </div>
+      <div class="vs">VS</div>
+      <div class="fighter">
+        <div id="boss-avatar" class="avatar boss">👹</div>
+        <div class="bar small boss-bar"><div id="boss-bar" class="bar-fill"></div></div>
+        <span class="name">망각 대마왕</span>
+      </div>
+    </div>
+    <div class="card quiz">
+      <div class="quiz-meta">
+        <span id="quiz-progress"></span>
+        <span id="quiz-tag" class="tag"></span>
+      </div>
+      <div class="bar timer"><div id="quiz-timer" class="bar-fill"></div></div>
+      <h3 id="quiz-q"></h3>
+      <div id="quiz-options" class="options"></div>
+      <div id="quiz-feedback" class="feedback" hidden></div>
+    </div>
+    <div id="float" class="float" hidden></div>
+  </section>
+
+  <!-- ④ 결과 -->
+  <section id="screen-result" class="screen">
+    <div class="card result">
+      <div id="result-grade" class="grade"></div>
+      <h2 id="result-title"></h2>
+      <p id="result-desc" class="sub"></p>
+
+      <div class="score-box">
+        <div class="score-num"><b id="result-score">0</b><span>점</span></div>
+        <div id="record-msg" class="record-msg"></div>
+        <div id="score-breakdown" class="breakdown"></div>
+      </div>
+      <div id="rival-result" class="rival-result" hidden></div>
+
+      <div class="stats">
+        <div><b id="st-focus"></b><span>평균 집중도</span></div>
+        <div><b id="st-drowsy"></b><span>졸음/이탈</span></div>
+        <div><b id="st-acc"></b><span>보스전 정답률</span></div>
+        <div><b id="st-combo"></b><span>최대 콤보</span></div>
+      </div>
+
+      <h4>📈 나의 집중력 타임라인</h4>
+      <canvas id="chart" width="720" height="200"></canvas>
+      <p id="weakest" class="weakest"></p>
+
+      <h4>📊 구간별 집중도 <small id="seg-compare-sub"></small></h4>
+      <div id="seg-compare" class="mastery"></div>
+
+      <div id="new-badges" class="new-badges" hidden></div>
+
+      <div class="grid2">
+        <div>
+          <h4>🧠 개념 마스터리 <small id="res-mastery-sum"></small></h4>
+          <div id="res-mastery" class="mastery"></div>
+        </div>
+        <div>
+          <h4>📊 내 기록 변화 <small id="res-streak"></small></h4>
+          <canvas id="history-chart" width="360" height="160"></canvas>
+        </div>
+      </div>
+
+      <h4 id="rank-title">🏆 랭킹</h4>
+      <ol id="rank-list" class="rank-list"></ol>
+
+      <div class="cta">
+        <p>방금 본 맛보기, <b>전체 강좌</b>에서는 원리부터 실습까지 제대로 배워요.</p>
+        <a id="btn-course" class="btn primary big" target="_blank" rel="noopener">🎓 강좌 무료로 수강하러 가기</a>
+        <button id="btn-professor-result" class="btn">👨‍🏫 헷갈린 부분 교수님께 질문하기</button>
+      </div>
+      <div class="actions">
+        <button id="btn-card" class="btn">📸 결과 카드 저장</button>
+        <button id="btn-share" class="btn">⚔️ 친구에게 도전장</button>
+        <button id="btn-retry" class="btn">🔁 다시 도전</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 학습 도우미 · 교수님께 질문 -->
+  <aside id="tutor" class="drawer" hidden>
+    <div class="drawer-head">
+      <b>💡 학습 도우미</b>
+      <span id="tutor-seg" class="tag"></span>
+      <button id="tutor-close" class="icon-btn" aria-label="닫기">✕</button>
+    </div>
+    <div id="tutor-log" class="tutor-log"></div>
+    <div class="quick">
+      <button data-q="방금 내용 쉽게 설명해줘">쉽게 설명해줘</button>
+      <button data-q="예시를 들어줘">예시 들어줘</button>
+    </div>
+    <form id="tutor-form" class="tutor-form">
+      <input id="tutor-input" placeholder="궁금한 걸 물어보세요" autocomplete="off" />
+      <button class="btn small primary">전송</button>
+    </form>
+    <div class="professor">
+      <button id="btn-professor" class="btn small">👨‍🏫 교수님께 질문하기</button>
+      <small>질문이 복사되고 강좌 Q&A가 열려요 (수강신청 후 이용)</small>
+    </div>
+  </aside>
+
+  <!-- 구간 다시보기 -->
+  <div id="replay" class="modal" hidden>
+    <div class="card">
+      <div class="drawer-head"><b>📺 그 구간 다시 보기</b><button id="replay-close" class="icon-btn" aria-label="닫기">✕</button></div>
+      <h3 id="replay-title"></h3>
+      <ul id="replay-bullets"></ul>
+      <p id="replay-text" class="sub"></p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="js/content.js?v=9"></script>
+  <script type="module" src="js/game.js?v=9"></script>
+</body>
+</html>

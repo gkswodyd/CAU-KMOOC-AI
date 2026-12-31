@@ -1,0 +1,12 @@
+name = "kmooc-rank"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+
+[vars]
+# 게임이 배포된 주소 (쉼표로 여러 개). 다른 사이트에서 랭킹에 점수를 올리지 못하게 막습니다.
+ALLOWED_ORIGINS = "http://localhost:8000,https://gkswodyd.github.io"
+
+# 전체 랭킹 저장소: npx wrangler kv namespace create RANK 실행 후 나온 id를 넣으세요
+# [[kv_namespaces]]
+# binding = "RANK"
+# id = "여기에_id"
