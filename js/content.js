@@ -7,11 +7,11 @@ window.CONFIG = {
   // 랭킹 서버(worker/)를 배포한 주소 (예: "https://kmooc-rank.xxx.workers.dev")
   // 비워두면 랭킹은 내 기기 기록만 보여줍니다.
   rankApi: "",
-  // 실제 강의 영상(mp4)을 쓰려면 경로를 넣으세요. 비워두면 슬라이드+음성 강의로 진행합니다.
+  // 강의 영상(mp4)을 쓸 때의 경로. 비워두면 카드형 강의로 진행합니다.
   videoSrc: "",
-  // 수강신청 페이지 (실제 강좌 URL로 교체)
+  // 수강신청 페이지
   courseUrl: "https://www.kmooc.kr/view/course/detail/20002",
-  // 교수님께 질문하는 곳 (강좌 Q&A 게시판 주소로 교체하세요)
+  // 교수님께 질문하는 곳 (강좌 페이지 → 수강신청 후 Q&A 이용)
   qnaUrl: "https://www.kmooc.kr/view/course/detail/20002",
   hintCards: 3,
 };
